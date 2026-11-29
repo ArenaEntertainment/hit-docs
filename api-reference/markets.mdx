@@ -141,7 +141,7 @@ Query parameters:
 | `page` | integer | No | Page number. Default `1`. |
 | `limit` | integer | No | Results per page. Default `5`. |
 | `total` | boolean | No | Include a bounded total count. Default `false`. |
-| `sortBy` | string | No | Sort field. Default `usersactivityview.timestamp`. |
+| `sortBy` | enum string | No | `usersactivityview.timestamp` or `timestamp`. Default `usersactivityview.timestamp`; any other value returns `400`. |
 | `order` | enum string | No | `ASC` or `DESC`. Default `DESC`. |
 | `cursor` | string | No | Opaque cursor from the previous response for keyset pagination. |
 
@@ -169,7 +169,7 @@ Query parameters:
 | `page` | integer | No | Page number. Default `1`. |
 | `limit` | integer | No | Results per page. Default `10`. |
 | `total` | boolean | No | Include total count. Default `true`. |
-| `sortBy` | string | No | Sort field. Default `usersactivityview.timestamp`. |
+| `sortBy` | enum string | No | `usersactivityview.timestamp` or `timestamp`. Default `usersactivityview.timestamp`; any other value returns `400`. |
 | `order` | enum string | No | `ASC` or `DESC`. Default `DESC`. |
 
 Response type: `Pagination<Activity>`.
