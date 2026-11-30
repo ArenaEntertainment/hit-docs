@@ -88,6 +88,47 @@ Response type: `OrderWithMarket`.
 
 Can return `503` with `error: "ORDER_READS_UNAVAILABLE"`. See [Order Read Errors](#order-read-errors).
 
+## Get Order by Hash
+
+```text
+GET /api/v1/orders/by-hash/{hash}
+```
+
+**Authentication:** `API key HMAC`
+
+Tells you whether Hit holds one of your orders, without placing it. Use it when a create left you unsure whether the order exists, after a `408` from `POST /orders` or an entry with `code: "unknown"`, and you no longer want the order. If you still want it, re-send the identical body instead: that returns the order if it exists and creates it if it does not.
+
+Path parameters:
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hash` | string | Yes | The order's EIP-712 hash: the digest you signed, `0x` followed by 64 hex characters, in any case. Every order carries it as `hash`. |
+
+Response type: `OrderLookupResult`, always with status `200`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `result` | enum string | Yes | `found`, `pending` or `not-found`. |
+| `order` | `Order` | No | The order as it is now, when `result` is `found`. |
+
+| `result` | Meaning | What to do |
+| --- | --- | --- |
+| `found` | Hit holds the order. Its `status` is its status now, which can be any status, including `CANCELLED`, `EXECUTED` or `REJECTED`. | Cancel it if you no longer want it. |
+| `pending` | Hit is recording this order right now and cannot yet say whether it will exist. | Ask again shortly. |
+| `not-found` | Hit holds no order of yours with this hash and is not recording one. | Read the note below. |
+
+`not-found` covers every order placed in the last 24 hours, whatever its status. It does not cover a create Hit has not started on: one still waiting in Hit's queue, or one still being checked. That create can still be recorded after this answer, and there is no fixed limit on how long it can wait in the queue. So `not-found` means not yet, not never: keep the hash, and cancel the order if it appears later, in `GET /orders` or on the `user-order` feed.
+
+A hash that belongs to another account answers `not-found`, the same as a hash no order carries.
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| `400` | `error: "Bad Request"` | `hash` is not `0x` followed by 64 hex characters. |
+| `408` | `error: "Request Timeout"` | No answer came back, so Hit could not check. Ask again. |
+| `503` | `message: "Service temporarily unavailable"` | Hit could not check. Carries `Retry-After: 1`; ask again after the wait. |
+
+Neither a `408` nor a `503` means `not-found`.
+
 ## Create Order
 
 ```text
@@ -124,7 +165,7 @@ This endpoint returns `503` when the order could not be signed, submitted or adm
 | `400` | `errorCode: "nonce-stale"`, `serverNonce` | The order was signed over a nonce other than the one Hit holds for your wallet on that exchange, which `serverNonce` gives. If you signed it, sign it again over `serverNonce` and send that value as `nonce`; see [Place a Client-Signed Order](/developers/orders#place-a-client-signed-order). If Hit signed it, re-send it as it is. |
 | `503` | `errorCode: "wallet-code-unavailable"`, `retryAfterSeconds` | Hit could not read your wallet's code, so it could neither admit nor refuse the order. Nothing was created. Re-send the identical order after the `Retry-After` wait. See [Admission Errors](#admission-errors). |
 | `500` or `503` | `message: "Internal server error"` or `"Service temporarily unavailable"` | Hit could not read the order's market or the platform configuration it needs. A `503` carries `Retry-After: 1`; re-send after the wait. A `500` is a fault on Hit's side; retrying with a back-off is reasonable, and if it keeps happening, report it to Hit with the time and `path`. |
-| `408` | `error: "Request Timeout"` | The order may or may not have been created: its answer did not come back in time, the connection it went out on was lost, or Hit could not confirm whether it recorded the order. Re-send the identical body, with the same `salt`. If the order exists, you get `201` with it; if it does not, it is created. Do not rebuild the order with a new `salt`, which makes a second order. |
+| `408` | `error: "Request Timeout"` | The order may or may not have been created: its answer did not come back in time, the connection it went out on was lost, or Hit could not confirm whether it recorded the order. Re-send the identical body, with the same `salt`. If the order exists, you get `201` with it; if it does not, it is created. Do not rebuild the order with a new `salt`, which makes a second order. If you no longer want the order, ask [Get Order by Hash](#get-order-by-hash) instead, which never creates one. |
 
 Sending the identical body again within 24 hours of placing an order returns that order and creates nothing. The `201` carries the order's `status` now, not the status it was created with. That can be any status, including `CANCELLED`, `EXECUTED` or `REJECTED`: on a repeat, a `201` means the order exists, not that it is resting. Past 24 hours, re-sending the body can create a new order. If the re-send itself gets an answer that says to retry, such as a `408` or a `503`, that answer is about that send only: send the identical body again until it succeeds or is refused for a reason that will not change on a retry.
 
@@ -165,7 +206,7 @@ The six `errorCode` values listed under [Admission Errors](#admission-errors) ar
 
 An entry Hit could not check because of a fault on its side, such as a failed read of its market or of your wallet's code, carries `code: "check-unavailable"`. Nothing was created for it, so send that order again. Its `error` text may name the read that failed, but it can also be `Internal server error`, so do not rely on it. A re-send often clears the entry, but not always: if the same order keeps coming back `check-unavailable`, report it to Hit.
 
-An entry with `code: "unknown"` may have been created: Hit could not confirm whether it recorded the order. Send that entry again, identical and with the same `salt`: that is how you read the order back. If the order exists, the entry comes back `success: true` with its `orderId`; if it does not, it is created. Do not rebuild the order with a new `salt`, which makes a second order. If the re-send is itself answered `unknown`, `engine-busy` or another code that says to retry, that answer is about that send only, so send the entry again. A request-level `408` means the same for every entry in the batch: re-send the identical body.
+An entry with `code: "unknown"` may have been created: Hit could not confirm whether it recorded the order. Send that entry again, identical and with the same `salt`: that is how you read the order back. If the order exists, the entry comes back `success: true` with its `orderId`; if it does not, it is created. Do not rebuild the order with a new `salt`, which makes a second order. If the re-send is itself answered `unknown`, `engine-busy` or another code that says to retry, that answer is about that send only, so send the entry again. A request-level `408` means the same for every entry in the batch: re-send the identical body. If you no longer want an order, ask [Get Order by Hash](#get-order-by-hash) about it instead, which never creates one.
 
 Sending an entry again within 24 hours of placing its order returns that order and creates nothing. The entry is `success: true` with the order's `orderId` and its `status` now, which can be any status, including `CANCELLED`, `EXECUTED` or `REJECTED`. On a repeat, `success: true` means the order exists, not that it is resting.
 
