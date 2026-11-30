@@ -117,7 +117,7 @@ Response type: `OrderLookupResult`, always with status `200`.
 | `pending` | Hit is recording this order right now and cannot yet say whether it will exist. | Ask again shortly. |
 | `not-found` | Hit holds no order of yours with this hash and is not recording one. | Read the note below. |
 
-`not-found` covers every order placed in the last 24 hours, whatever its status. It does not cover a create Hit has not started on: one still waiting in Hit's queue, or one still being checked. That create can still be recorded after this answer, and there is no fixed limit on how long it can wait in the queue. So `not-found` means not yet, not never: keep the hash, and cancel the order if it appears later, in `GET /orders` or on the `user-order` feed.
+`not-found` covers every order placed in the last 24 hours, whatever its status. It does not cover a create Hit has not started on: one still waiting in Hit's queue, or one still being checked. That create can still be recorded after this answer, and there is no fixed limit on how long it can wait in the queue. So `not-found` means not yet, not never: keep the hash, and cancel the order if it appears later, in `GET /orders` or on the `user-order` feed. To limit how late an order can appear, sign it with a near `expiration`: Hit refuses a create whose `expiration` has already passed when it checks the order. An `expiration` of `0` never expires, so it sets no such limit.
 
 A hash that belongs to another account answers `not-found`, the same as a hash no order carries.
 
