@@ -475,7 +475,7 @@ If Hit cannot read the order's market, `POST /orders` answers `500` with `messag
 
 `SIGNING_UNAVAILABLE` has no `errorCode`. It has four causes: the signing provider being unavailable, rate-limiting Hit or having no slot in Hit's signing-admission queue; the request budget being exhausted before your order was submitted; the duplicate guard's store being unavailable; and, on `POST /orders/batch` only, the locking infrastructure being unavailable. Three of those four — the request budget, the duplicate guard's store, and the batch locking infrastructure — reach orders you signed yourself, so do not treat this status as something that only happens to orders Hit signs for you. Every batch takes its per-account lock whether or not anything in it needs signing.
 
-`ORDER_ADMISSION_UNAVAILABLE` carries an `errorCode`, one of six values:
+`ORDER_ADMISSION_UNAVAILABLE` carries an `errorCode`, one of eight values:
 
 | `errorCode` | Meaning |
 | --- | --- |
@@ -485,18 +485,23 @@ If Hit cannot read the order's market, `POST /orders` answers `500` with `messag
 | `collateral-source-unavailable` | The projection could not be queried at all. |
 | `engine-busy` | The venue declined to admit the command at all. |
 | `idempotency-unverifiable` | The venue could not check whether the idempotency key derived from your order had already been used. |
+| `share-source-unavailable` | On a SELL, the venue could not read your share balance right now, so it could not judge whether you hold what the order sells. |
+| `order-context-unavailable` | The venue could not read something your order needs: which market your order's token belongs to, on a neg-risk market which of the event's markets share your collateral, or your current nonce. |
 
-The first four mean your collateral could not be read. `engine-busy` is a stronger statement than the others: the command was not decided, not recorded and not partially applied, because the venue was at one of its own internal bounds. `idempotency-unverifiable` means the duplicate check could not be answered, so the venue refused rather than risk a second live order for one key.
+The first four mean your collateral could not be read. `engine-busy` is a stronger statement than the others: the command was not decided, not recorded and not partially applied, because the venue was at one of its own internal bounds. `idempotency-unverifiable` means the duplicate check could not be answered, so the venue refused rather than risk a second live order for one key. For `share-source-unavailable`, the read failed or did not finish in time, reading is paused because the chain is not answering, or too many such reads were already running. For `order-context-unavailable`, the read failed.
 
 <Warning>
-  When you retry `engine-busy` or `idempotency-unverifiable`, re-send the identical body
+  When you retry `engine-busy`, `idempotency-unverifiable`, `share-source-unavailable` or
+  `order-context-unavailable`, re-send the identical body after the `Retry-After` wait
   and do not change `salt`. The idempotency key is derived from the order's contents, so a
   new salt is a different order and defeats the deduplication these codes exist to protect.
 </Warning>
 
 None of these means your order is invalid or your balance is insufficient. A genuinely insufficient balance is a `400`, and retrying it will not help.
 
-`POST /orders/batch` reports the same six reasons per entry rather than as a `503`. They arrive as that entry's `code` inside a normal `201`, with no `Retry-After` header, because other entries in the same request may have been created. That per-entry `code` set is open-ended: it is whatever the venue supplies for the entry, plus local fallbacks such as `bad-request`, `internal-error`, `not-attempted` and `nonce-stale`. Do not assume the list is closed, and treat a value you do not recognise the way you treat `internal-error`. The batch route can still answer a request-level `503` with `error: "SIGNING_UNAVAILABLE"`, and then nothing in the batch was created.
+`POST /orders/batch` reports the same eight reasons per entry rather than as a `503`. They arrive as that entry's `code` inside a normal `201`, with no `Retry-After` header, because other entries in the same request may have been created. That per-entry `code` set is open-ended: it is whatever the venue supplies for the entry, plus local fallbacks such as `bad-request`, `internal-error`, `not-attempted` and `nonce-stale`. Do not assume the list is closed, and treat a value you do not recognise the way you treat `internal-error`. The batch route can still answer a request-level `503` with `error: "SIGNING_UNAVAILABLE"`, and then nothing in the batch was created.
+
+Both `POST /orders` and `POST /orders/batch` answer a `503` with `error: "ORDER_PLACEMENT_PAUSED"` and `message: "Trading is temporarily paused."` while order placement is paused; the batch for the whole request. Nothing was created. It carries no `Retry-After` header and no `retryAfterSeconds`, because how long a pause lasts is not known in advance: back off and re-send later, signed again with a fresh `hit-timestamp`. Cancels still work. See [Admission Errors](/api-reference/orders#admission-errors).
 
 An entry Hit could not check because of a fault on its side, such as a failed read of its market or of your wallet's code, carries `code: "check-unavailable"` inside the `201`. Nothing was created for that entry, so send that order again. Its `error` text can be `Internal server error`, and a re-send often clears the entry but not always: if the same order keeps coming back `check-unavailable`, report it to Hit.
 
