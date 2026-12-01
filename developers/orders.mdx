@@ -511,7 +511,7 @@ If you no longer want the order, do not re-send it: a re-send places an order th
 
 To ask about the order without placing it, use [`GET /orders/by-hash/{hash}`](/api-reference/orders#get-order-by-hash) with the order's EIP-712 hash. It never creates an order, and answers `found` with the order as it is now, `pending` while Hit is still recording it, or `not-found`. `not-found` means not yet, not never: a create still waiting in Hit's queue, or still being checked, can be recorded after that answer. The void covers that case; the read does not.
 
-A repeat of an order that already exists, sent within 24 hours of placing it, answers with that order and its `status` now: `201` on `POST /orders`, and `success: true` with its `orderId` on a batch entry. The status can be any status, including `CANCELLED`, `EXECUTED` or `REJECTED`, so a successful repeat means the order exists, not that it is resting.
+A repeat of an order that already exists, sent within 24 hours of placing it, answers with that order and its `status` now: `201` on `POST /orders`, and `success: true` with its `orderId` on a batch entry. The status can be any status, including `CANCELLED`, `EXECUTED` or `REJECTED`, so a successful repeat means the order exists, not that it is resting. For an `FOK` or `FAK` order, `PENDING` means its match had not been decided when the repeat was answered. It is normally decided moments later, so read the order again rather than taking `PENDING` as its outcome. An `FOK` or `FAK` order never trades more than 30 seconds after its `createdAt`: if its match comes later than that, it is finished `REJECTED` with `rejection_reason` `no_fill_available`, with nothing filled.
 
 ## List Orders
 
