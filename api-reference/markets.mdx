@@ -168,11 +168,12 @@ Query parameters:
 | `type` | enum string | No | `SPLIT`, `MERGE` or `REDEEM`. |
 | `page` | integer | No | Page number. Default `1`. |
 | `limit` | integer | No | Results per page. Default `10`. |
-| `total` | boolean | No | Include total count. Default `true`. |
-| `sortBy` | enum string | No | `usersactivityview.timestamp` or `timestamp`. Default `usersactivityview.timestamp`; any other value returns `400`. |
+| `total` | boolean | No | Include a bounded total count. Default `true` for a page number and `false` with `cursor`; the count is the same on every page. |
+| `sortBy` | enum string | No | `usersactivityview.timestamp` or `timestamp`; both give the order described below. Any other value returns `400`. |
 | `order` | enum string | No | `ASC` or `DESC`. Default `DESC`. |
+| `cursor` | string | No | The `nextCursor` of the previous response, for the page after it. Send the same filters and `order` with it. Takes precedence over `page`; an empty value counts as absent, and a value that is not a cursor this route returned returns `400`. |
 
-Response type: `Pagination<Activity>`.
+Response type: `Pagination<Activity>`, with `hasMore` and `nextCursor` (see [Pagination](/api-reference/introduction#pagination)). Rows are ordered by `timestamp`, then by each row's activity id, in the direction of `order`. A page number reads every row before its page again, so page deep history with `cursor`: each page then costs only its own rows. A cursor continues only the request that returned it. Activity written after you start paging can sort inside the second your cursor points at; read the first page again to see new activity.
 
 This is the market's activity from every account. For your own activity in a market, use [Get User Activity](/api-reference/portfolio#get-user-activity) with `market`.
 

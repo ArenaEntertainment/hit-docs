@@ -461,11 +461,11 @@ You cannot cancel an order while it is delayed. On the `/user` WebSocket namespa
 
 ## Retrying a Failed Order
 
-`POST /orders` answers `503` when your order could not be signed, submitted or admitted. Nothing is created when it does, so re-sending the identical body cannot duplicate the order. Each `SIGNING_UNAVAILABLE` and `ORDER_ADMISSION_UNAVAILABLE` response carries a `Retry-After` header and repeats the same figure in the body as `retryAfterSeconds`. A `503` with no `error` field is a different shape, described below, and not every one carries `retryAfterSeconds`.
+`POST /orders` answers `503` when your order could not be signed, submitted or admitted, or while order placement is paused. Nothing is created when it does, so re-sending the identical body cannot duplicate the order. Each `SIGNING_UNAVAILABLE` and `ORDER_ADMISSION_UNAVAILABLE` response carries a `Retry-After` header and repeats the same figure in the body as `retryAfterSeconds`. A `503` with no `error` field is a different shape, described below, and not every one carries `retryAfterSeconds`.
 
 A `503` whose `error` is `CREDENTIAL_UNVERIFIABLE` is not one of these. Your API key could not be checked, so the order was not attempted. It carries no `Retry-After` header: re-send the request, signed again with a fresh `hit-timestamp`. See [Authentication Failures](/developers/authentication#authentication-failures).
 
-Read `error` before `errorCode`. It is the discriminator, and only one of its two values carries an `errorCode` at all.
+Read `error` before `errorCode`. It is the discriminator, and only one of its values, `ORDER_ADMISSION_UNAVAILABLE`, carries an `errorCode` at all.
 
 Two `503` shapes have no `error` field. The first has `errorCode: "wallet-code-unavailable"`, with `message: "Your wallet could not be checked just now. Send the order again."`, a `Retry-After: 1` header and `retryAfterSeconds`. Hit could not read your wallet's code, so the order was neither admitted nor refused and nothing was created. Re-send the identical body. A `400` with `errorCode: "wallet-code-changed"` is unchanged and means your wallet's code did change.
 
@@ -475,7 +475,7 @@ If Hit cannot read the order's market, `POST /orders` answers `500` with `messag
 
 `SIGNING_UNAVAILABLE` has no `errorCode`. It has four causes: the signing provider being unavailable, rate-limiting Hit or having no slot in Hit's signing-admission queue; the request budget being exhausted before your order was submitted; the duplicate guard's store being unavailable; and, on `POST /orders/batch` only, the locking infrastructure being unavailable. Three of those four — the request budget, the duplicate guard's store, and the batch locking infrastructure — reach orders you signed yourself, so do not treat this status as something that only happens to orders Hit signs for you. Every batch takes its per-account lock whether or not anything in it needs signing.
 
-`ORDER_ADMISSION_UNAVAILABLE` carries an `errorCode`, one of six values:
+`ORDER_ADMISSION_UNAVAILABLE` carries an `errorCode`, one of eight values:
 
 | `errorCode` | Meaning |
 | --- | --- |
@@ -485,22 +485,31 @@ If Hit cannot read the order's market, `POST /orders` answers `500` with `messag
 | `collateral-source-unavailable` | The projection could not be queried at all. |
 | `engine-busy` | The venue declined to admit the command at all. |
 | `idempotency-unverifiable` | The venue could not check whether the idempotency key derived from your order had already been used. |
+| `share-source-unavailable` | On a SELL, the venue could not read your share balance right now, so it could not judge whether you hold what the order sells. |
+| `order-context-unavailable` | The venue could not read something your order needs: which market your order's token belongs to, on a neg-risk market which of the event's markets share your collateral, or your current nonce. |
 
-The first four mean your collateral could not be read. `engine-busy` is a stronger statement than the others: the command was not decided, not recorded and not partially applied, because the venue was at one of its own internal bounds. `idempotency-unverifiable` means the duplicate check could not be answered, so the venue refused rather than risk a second live order for one key.
+The first four mean your collateral could not be read. `engine-busy` is a stronger statement than the others: the command was not decided, not recorded and not partially applied, because the venue was at one of its own internal bounds. `idempotency-unverifiable` means the duplicate check could not be answered, so the venue refused rather than risk a second live order for one key. For `share-source-unavailable`, the read failed or did not finish in time, reading is paused because the chain is not answering, or too many such reads were already running. For `order-context-unavailable`, the read failed.
 
 <Warning>
-  When you retry `engine-busy` or `idempotency-unverifiable`, re-send the identical body
+  When you retry `engine-busy`, `idempotency-unverifiable`, `share-source-unavailable` or
+  `order-context-unavailable`, re-send the identical body after the `Retry-After` wait
   and do not change `salt`. The idempotency key is derived from the order's contents, so a
   new salt is a different order and defeats the deduplication these codes exist to protect.
 </Warning>
 
 None of these means your order is invalid or your balance is insufficient. A genuinely insufficient balance is a `400`, and retrying it will not help.
 
-`POST /orders/batch` reports the same six reasons per entry rather than as a `503`. They arrive as that entry's `code` inside a normal `201`, with no `Retry-After` header, because other entries in the same request may have been created. That per-entry `code` set is open-ended: it is whatever the venue supplies for the entry, plus local fallbacks such as `bad-request`, `internal-error`, `not-attempted` and `nonce-stale`. Do not assume the list is closed, and treat a value you do not recognise the way you treat `internal-error`. The batch route can still answer a request-level `503` with `error: "SIGNING_UNAVAILABLE"`, and then nothing in the batch was created.
+`POST /orders/batch` reports the same eight reasons per entry rather than as a `503`. They arrive as that entry's `code` inside a normal `201`, with no `Retry-After` header, because other entries in the same request may have been created. That per-entry `code` set is open-ended: it is whatever the venue supplies for the entry, plus local fallbacks such as `bad-request`, `internal-error`, `not-attempted` and `nonce-stale`. Do not assume the list is closed, and treat a value you do not recognise the way you treat `internal-error`. The batch route can still answer a request-level `503` with `error: "SIGNING_UNAVAILABLE"`, and then nothing in the batch was created.
+
+Both `POST /orders` and `POST /orders/batch` answer a `503` with `error: "ORDER_PLACEMENT_PAUSED"` and `message: "Trading is temporarily paused."` while order placement is paused, and the batch answers it for the whole request. Nothing was created. It carries no `Retry-After` header and no `retryAfterSeconds`, because how long a pause lasts is not known in advance: back off and re-send later, signed again with a fresh `hit-timestamp`. Cancels still work. See [Admission Errors](/api-reference/orders#admission-errors).
 
 An entry Hit could not check because of a fault on its side, such as a failed read of its market or of your wallet's code, carries `code: "check-unavailable"` inside the `201`. Nothing was created for that entry, so send that order again. Its `error` text can be `Internal server error`, and a re-send often clears the entry but not always: if the same order keeps coming back `check-unavailable`, report it to Hit.
 
 Sometimes Hit cannot say whether an order was created. `POST /orders` then answers `408`: the answer did not come back in time, the connection it went out on was lost, or Hit could not confirm whether it recorded the order. On `POST /orders/batch`, the entry carries `code: "unknown"`, or the whole request answers `408`. The order may exist, so re-send the identical body, with the same `salt`: an order that exists is returned rather than created again, and one that does not is created. A new `salt` is a different order, so do not rebuild the order to retry it. If the re-send itself gets an answer that says to retry, such as `code: "unknown"`, `engine-busy`, a `503` or a `408`, that answer is about that send only: send the identical body again until it succeeds or is refused for a reason that will not change on a retry.
+
+If you no longer want the order, do not re-send it: a re-send places an order that does not exist. Send the same body to [`POST /orders/void`](/api-reference/orders#void-order) instead. It cancels the order if Hit holds it, waits for a create Hit is still recording and then cancels it, and if Hit has recorded no order, records it as cancelled so that a create arriving later is answered with that cancelled order instead of being placed. After its `200`, that body can never become a live order, and re-sending the void is always safe.
+
+To ask about the order without placing it, use [`GET /orders/by-hash/{hash}`](/api-reference/orders#get-order-by-hash) with the order's EIP-712 hash. It never creates an order, and answers `found` with the order as it is now, `pending` while Hit is still recording it, or `not-found`. `not-found` means not yet, not never: a create still waiting in Hit's queue, or still being checked, can be recorded after that answer. The void covers that case; the read does not.
 
 A repeat of an order that already exists, sent within 24 hours of placing it, answers with that order and its `status` now: `201` on `POST /orders`, and `success: true` with its `orderId` on a batch entry. The status can be any status, including `CANCELLED`, `EXECUTED` or `REJECTED`, so a successful repeat means the order exists, not that it is resting.
 
@@ -540,6 +549,7 @@ Your own writes are already visible to these reads. A create or cancel this API 
 | `POST /orders/cancel` | Cancel all orders in one market |
 | `POST /orders/cancel-event` | Cancel all your orders across every market in one event |
 | `POST /orders/cancel-all` | Cancel all your orders |
+| `POST /orders/void` | Stop an order whose create you could not confirm, by the body you sent |
 
 Cancel one order:
 
@@ -585,7 +595,7 @@ On every one of these routes, a `503` whose `error` is `CREDENTIAL_UNVERIFIABLE`
 
 `POST /orders/batch-cancel` takes 1 to 50 version-4 UUIDs. It answers `500` when the venue replied with an error, `408` when no reply arrived within 30 seconds, `503` when the message broker failed, and `409` when another cancel-shaped batch is already in flight. None of the first three carries a `Retry-After` header or an `errorCode`. `408` and the broker's `503` are lost-response cases: the orders may or may not have been cancelled, so re-read them before re-issuing. `409` is usually plain contention, but it is also returned when the lock service fails after your cancel was already published, so re-read on that one too rather than assuming nothing happened.
 
-`POST /orders/cancel-all` and `POST /orders/cancel-event` answer `200` when every order in scope is off the book and `207` when at least one is still resting. Both statuses carry the same body, so test for a 2xx rather than for one status. Read `results`, which has one entry per order the request covered. `success` says whether this request cancelled the order, so an entry can be `false` for an order that was already filled or cancelled. Decide from `code`:
+`POST /orders/cancel-all` and `POST /orders/cancel-event` answer `200` when every order in scope is off the book and `207` when at least one is still resting. Like `POST /orders/cancel`, they act only on orders Hit has recorded: a create still in flight, answered `408` or `code: "unknown"`, is not covered by a `200`, so stop it with `POST /orders/void`. Both statuses carry the same body, so test for a 2xx rather than for one status. Read `results`, which has one entry per order the request covered. `success` says whether this request cancelled the order, so an entry can be `false` for an order that was already filled or cancelled. Decide from `code`:
 
 ```typescript
 type CancelResult = { orderId: string; success: boolean; code?: string; error?: string };
