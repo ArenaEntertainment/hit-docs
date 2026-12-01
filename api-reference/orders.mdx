@@ -376,7 +376,7 @@ A `503` whose `error` is `ORDER_PLACEMENT_PAUSED` means the platform is not taki
 }
 ```
 
-Order placement is paused, and no new order is accepted until it is resumed. Nothing was created. It carries no `Retry-After` header and no `retryAfterSeconds`, because how long a pause lasts is not known in advance; back off and re-send later, signed again with a fresh `hit-timestamp`, since a pause outlasts the timestamp window. Cancels still work. The pause does not cancel your resting orders, though they may be cancelled for you while it lasts; such a cancel carries `cancellation_reason` `trading_paused`. A server that has just started answers the same until it has read whether placement is paused, which takes seconds.
+Order placement is paused, and no new order is accepted until it is resumed. Nothing was created. It carries no `Retry-After` header and no `retryAfterSeconds`, because how long a pause lasts is not known in advance; back off and re-send later, signed again with a fresh `hit-timestamp` if you sign with an API key, since a pause outlasts the timestamp window. Cancels still work. The pause does not cancel your resting orders, though they may be cancelled for you while it lasts; such a cancel carries `cancellation_reason` `trading_paused`. A server that has just started answers the same until it has read whether placement is paused, which takes seconds.
 
 `ORDER_ADMISSION_UNAVAILABLE` carries an `errorCode`:
 
