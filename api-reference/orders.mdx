@@ -158,7 +158,7 @@ Do not send `priceUint`. The server sets it, and the request validator rejects a
 
 Response type: `Order`.
 
-This endpoint returns `503` when the order could not be signed, submitted or admitted, or while order placement is paused. Every `503` here means nothing was created, so re-sending the identical body cannot duplicate the order. See [Admission Errors](#admission-errors). An insufficient balance is a `400`, not a `503`, and retrying it will not help.
+This endpoint returns `503` when the order could not be signed, submitted or admitted, or while order placement is paused. Every `503` here means this request created nothing, so re-sending the identical body cannot duplicate the order. That speaks for this request only: on a re-send, an order your earlier attempt created may exist, and re-sending the same body is how you read it back. See [Admission Errors](#admission-errors). An insufficient balance is a `400`, not a `503`, and retrying it will not help.
 
 | Status | Body | Meaning |
 | --- | --- | --- |
@@ -429,7 +429,7 @@ When `total=true`, the count is bounded and the response can include `totalCappe
 
 ## Admission Errors
 
-`POST /api/v1/orders` answers `503` when the order could not be signed, submitted or admitted, or while order placement is paused. Every `503` on that endpoint means nothing was created, so re-sending the identical body cannot duplicate the order. Each `SIGNING_UNAVAILABLE` and `ORDER_ADMISSION_UNAVAILABLE` response carries a `Retry-After` header and repeats the same figure in the body as `retryAfterSeconds`. A `503` with no `error` field is a different shape, described below, and not every one carries `retryAfterSeconds`.
+`POST /api/v1/orders` answers `503` when the order could not be signed, submitted or admitted, or while order placement is paused. Every `503` on that endpoint means this request created nothing, so re-sending the identical body cannot duplicate the order. On a re-send, an order your earlier attempt created may still exist: keep re-sending the same body to read it back. Each `SIGNING_UNAVAILABLE` and `ORDER_ADMISSION_UNAVAILABLE` response carries a `Retry-After` header and repeats the same figure in the body as `retryAfterSeconds`. A `503` with no `error` field is a different shape, described below, and not every one carries `retryAfterSeconds`.
 
 A `503` whose `error` is `CREDENTIAL_UNVERIFIABLE` is not one of these. Your API key or JWT could not be checked, so the order was not attempted. Its body has `statusCode`, `error` and `message` only, with no `errorCode` and no `retryAfterSeconds`, and it carries no `Retry-After` header; see [Authentication](/api-reference/authentication).
 
