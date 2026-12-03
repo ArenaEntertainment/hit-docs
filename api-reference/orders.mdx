@@ -267,6 +267,17 @@ Response type: `Order`.
 
 Returns `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"` and `errorCode: "engine-busy"` when the venue declined to admit the cancellation. Nothing was cancelled and the identical request can be re-sent. See [Admission Errors](#admission-errors).
 
+Returns `400` when the order cannot be cancelled. Branch on `errorCode`, not on the message.
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| `400` | `errorCode: "state-conflict"` | The order is not live: it was already cancelled, executed or rejected, or another cancel finished it first. Nothing of yours is left to cancel. |
+| `400` | `errorCode: "not-found"` | Hit holds no live order with that id. Nothing of yours is left to cancel. |
+| `400` | `errorCode: "speed-bump-hold"` | The order is live and held by the market's speed bump. It was not cancelled, and will be matched once the delay has passed. |
+| `400` | `message` only | The cancel was refused for another reason, such as an order that is not yours. |
+
+A `2xx` is final: the cancellation is already durable, and a `user-order` cancellation frame that arrives after it only confirms it.
+
 ## Cancel Batch Orders
 
 ```text
