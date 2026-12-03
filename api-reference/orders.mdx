@@ -436,7 +436,7 @@ Do not compare `lapsesAt` with your own clock. Count `timeoutSeconds` from when 
 
 **One timer per account.** Every API key on the account, and a signed-in session on the site, share the same timer, and each request replaces the timeout the last one set.
 
-**The lapse is strict.** From the moment `lapsesAt` passes on Hit's clock, nothing you send changes the timer: a renewal or a disarm is answered `409` with `error: "CANCEL_ALL_AFTER_LAPSED"`, and the sweep runs regardless. Once the sweep has finished, the timer is gone and the same request arms a new one, so after a `409`, re-send until it answers `200`.
+**The lapse is strict.** From the moment `lapsesAt` passes on Hit's clock, nothing you send changes the timer: a renewal or a disarm is answered `409` with `error: "CANCEL_ALL_AFTER_LAPSED"`, and the sweep runs regardless. Once the sweep has finished, the timer is gone: a renewal re-sent then arms a new timer, and a disarm re-sent answers `200` with `lapsesAt: null`, leaving no timer. So after a `409`, re-send until it answers `200`, and treat yourself as covered only once a `200` carries a non-null `lapsesAt`.
 
 ```json
 {
@@ -452,8 +452,8 @@ The body also carries `timestamp` and `path`, and there is no `Retry-After` head
 | Status | Body | Meaning |
 | --- | --- | --- |
 | `400` | `message: "Validation failed"`, `errors` | `timeoutSeconds` is not `0` or `10` to `600`, or the body carries another field. The timer was not changed. |
-| `409` | `error: "CANCEL_ALL_AFTER_LAPSED"`, `lapsedAt` | The timer has lapsed and its sweep has not finished. Re-send until it answers `200`. |
-| `429` | | A signed-in user may send 120 requests a minute, and each verified API key 600. Each key on an account has a bucket of its own. |
+| `409` | `error: "CANCEL_ALL_AFTER_LAPSED"`, `lapsedAt` | The timer has lapsed and its sweep has not finished. Re-send until it answers `200`. A renewal's `200` arms a new timer; a disarm's leaves none. |
+| `429` | | A signed-in user may send 120 requests a minute, and each verified API key 600. Each key on an account has a bucket of its own, but every key and signed-in user sending from one address also share a ceiling of 600 a minute. See [Rate Limits](/api-reference/introduction#rate-limits). |
 | `503` | No `error` field, `message: "Service temporarily unavailable"` | A database connection could not be had in time. The timer was not changed. Carries `Retry-After: 1`; re-send after the wait. |
 | `503` | `error: "CREDENTIAL_UNVERIFIABLE"` | Your API key or JWT could not be checked. Nothing was done. See [Authentication](/api-reference/authentication). |
 | `500` | `message` | An unexpected fault. The timer may or may not have changed. Re-send: arming again renews the timer, and disarming again answers `200`. |
