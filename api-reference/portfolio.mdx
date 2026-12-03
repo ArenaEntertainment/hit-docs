@@ -23,10 +23,12 @@ Query parameters:
 | `id` | UUID string | No | Market UUID. |
 | `eventId` | UUID string | No | Event UUID. |
 | `title` | string | No | Case-insensitive title filter. |
-| `page` | integer | No | Page number. Default `1`. |
-| `limit` | integer | No | Results per page. Default `10`. |
+| `page` | integer | No | Page number, `1` or more. Default `1`. |
+| `limit` | integer | No | Results per page, `1` or more. Default `10`. |
 | `sortBy` | enum string | No | `latest`, `current`, `initial` or `return`. Default `latest`. |
 | `order` | enum string | No | `ASC` or `DESC`. Default `DESC`. |
+
+A `page` or `limit` below `1` is a `400` whose `message` names the parameter: `page must be >= 1` or `limit must be >= 1`. When both are below `1`, it names `page`.
 
 Response type: `UserPositionsResponse`.
 
