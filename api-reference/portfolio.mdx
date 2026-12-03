@@ -133,7 +133,7 @@ POST /api/v1/markets/redeem-positions/batch
 
 **Authentication:** `API key HMAC`
 
-Redeems one or more resolved market positions in a single transaction. For a one-market redeem, send one market ID in `marketIds`. Hit reads both outcome balances of each requested market from the chain, so a position acquired seconds ago is redeemed.
+Redeems one or more resolved market positions in a single transaction. For a one-market redeem, send one market ID in `marketIds`. For each requested market that can be redeemed, Hit reads both outcome balances from the chain, so you can redeem a position before it appears in [Get Redeemable Positions](#get-redeemable-positions).
 
 Request body:
 
@@ -154,7 +154,7 @@ Response type: `BatchRedeemResponse`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `marketId` | UUID string | Yes | Excluded market UUID. |
-| `reason` | enum string | Yes | `not-redeemable` (an unknown market, or one that is not resolved), `zero-onchain-balance` (neither outcome is held on chain) or `not-binary`. |
+| `reason` | enum string | Yes | `not-redeemable` (an unknown market, or one that cannot be redeemed, such as a market that is not resolved), `zero-onchain-balance` (neither outcome is held on chain) or `not-binary` (a defensive check: the market is missing an outcome token). |
 
 ## Get Mergeable Positions
 
@@ -186,7 +186,7 @@ POST /api/v1/markets/merge-positions/batch
 
 **Authentication:** `API key HMAC`
 
-Merges complete Yes/No sets for one or more active markets in a single transaction. For a one-market merge, send one market ID in `marketIds`. You do not provide an amount; Hit computes the merge amount from your live on-chain balances. The same chain read decides which requested markets are included, so a pair acquired seconds ago merges.
+Merges complete Yes/No sets for one or more active markets in a single transaction. For a one-market merge, send one market ID in `marketIds`. You do not provide an amount; Hit computes the merge amount from your live on-chain balances. For each requested market that can be merged, the same chain read decides whether it is included, so you can merge a pair before it appears in [Get Mergeable Positions](#get-mergeable-positions).
 
 Request body:
 
@@ -207,7 +207,7 @@ Response type: `BatchMergeResponse`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `marketId` | UUID string | Yes | Excluded market UUID. |
-| `reason` | enum string | Yes | `not-mergeable` (an unknown market, one that cannot be merged, such as a resolved market or a market in a determined or resolved neg-risk event, or one where neither outcome is held on chain), `only-one-side` (exactly one outcome is held on chain) or `not-binary`. |
+| `reason` | enum string | Yes | `not-mergeable` (an unknown market, one that cannot be merged, such as a resolved market or a market in a determined or resolved neg-risk event, or one where neither outcome is held on chain), `only-one-side` (exactly one outcome is held on chain) or `not-binary` (a defensive check: the market is missing an outcome token). |
 
 ## Neg-Risk Position Actions
 
