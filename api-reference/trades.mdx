@@ -25,9 +25,9 @@ Query parameters:
 | `market` | UUID string | No | Market UUID. |
 | `taker` | address string | No | Taker wallet address. |
 | `maker` | address string | No | Maker wallet address. Returns only that maker's rows. |
-| `user` | address string | No | Match trades where this wallet is maker or taker. Overrides `maker` and `taker`. |
-| `limit` | integer | No | Maximum rows. Default `100`, maximum `500`. A trade's rows can span two pages. |
-| `cursor` | string | No | The previous page's `nextCursor`. Cannot be combined with `before` or `beforeId`. |
+| `user` | address string | No | Match trades where this wallet is maker or taker. Overrides `maker` and `taker`. For a maker, returns only that maker's rows. |
+| `limit` | integer | No | Maximum rows. Default `100`, maximum `500`. A trade's rows can span several pages. |
+| `cursor` | string | No | The previous page's `nextCursor`. An empty value counts as absent; a malformed one is refused with `400`, as is combining it with `before` or `beforeId`. |
 | `after` | integer | No | Return rows matched after this Unix timestamp. |
 | `before` | integer | No | Return rows matched before this Unix timestamp. Kept for existing clients; use `cursor` to page. |
 | `beforeId` | UUID string | No | Trade UUID to send with `before`. Kept for existing clients: `before` is whole seconds, so this pair can skip rows matched in the same second as the page's last row, including the rest of a trade split across pages. Use `cursor` instead. |
