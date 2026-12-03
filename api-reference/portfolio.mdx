@@ -225,7 +225,7 @@ Refusals both routes can return:
 | Status | `code` | Meaning | What to do |
 | --- | --- | --- | --- |
 | `400` | `would_revert` | The simulation of the action reverted, so nothing was sent. A merge of more than you hold of either token reverts. | Sending the same request again normally fails the same way. |
-| `409` | `outcome_unknown` | The transaction may have been sent and may still go through. The answer carries no transaction hash. | Check your positions before sending the request again. While it may still land, the same request is refused with `in_flight` and nothing is sent. |
+| `409` | `outcome_unknown` | The transaction may have been sent and may still go through. The answer carries no transaction hash. | Check your positions before sending the request again. For a while after the first send, the same request is refused with `in_flight` and nothing is sent, but that refusal can end before a merge lands. |
 | `409` | `in_flight` | Another action for your wallet is in progress. Nothing was sent. | The pending transaction may be this same request, sent earlier. Check its result before sending the request again. |
 | `422` | `not_broadcast` | The action was refused before the send, for a reason with no code of its own. Nothing was sent. | The same request can be sent again. |
 | `422` | `too_large_for_one_transaction` | The action needs more gas than one transaction may use. Nothing was sent. | The same request is refused again. |
@@ -317,7 +317,7 @@ Refusals every route can return:
 | Status | `code` | Meaning | What to do |
 | --- | --- | --- | --- |
 | `400` | `would_revert` | The simulation of the action reverted, so nothing was sent. | Sending the same request again normally fails the same way. |
-| `409` | `outcome_unknown` | The transaction may have been sent and may still go through. The answer carries no transaction hash. | Check your positions before sending the request again. While it may still land, the same request is refused with `in_flight` and nothing is sent. |
+| `409` | `outcome_unknown` | The transaction may have been sent and may still go through. The answer carries no transaction hash. | Check your positions before sending the request again. For a while after the first send, the same request is refused with `in_flight` and nothing is sent, but that refusal can end before a `merge-yes-set` or `convert-positions` lands. |
 | `409` | `in_flight` | Another action for your wallet, or a redemption that may still land, is in progress. Nothing was sent. | The pending transaction may be this same request, sent earlier. Check its result, or your positions, before deciding whether to send the request again. |
 | `422` | `not_broadcast` | The action was refused before the send, for a reason with no code of its own. Nothing was sent. | The same request can be sent again. The body does not name the cause; if it repeats, see the session signer note above. |
 | `422` | `too_large_for_one_transaction` | The action needs more gas than one transaction may use. Nothing was sent. | The same request is refused again. |
