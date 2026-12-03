@@ -550,6 +550,7 @@ Your own writes are already visible to these reads. A create or cancel this API 
 | `POST /orders/cancel-event` | Cancel all your orders across every market in one event |
 | `POST /orders/cancel-all` | Cancel all your orders |
 | `POST /orders/void` | Stop an order whose create you could not confirm, by the body you sent |
+| `POST /orders/cancel-all-after` | Arm, renew or disarm a timer that cancels all your orders if you stop renewing it |
 
 Cancel one order:
 
@@ -636,6 +637,43 @@ The cancel-all and cancel-event responses used to carry five market-level fields
 `results` entries carry no market ID. If you need to know which market an order was in, use your own order records or `GET /orders/{id}`.
 
 Full response shapes are in the [Orders API reference](/api-reference/orders#cancel-sweep-response).
+
+### Cancel all your orders if you stop checking in
+
+`POST /orders/cancel-all-after` is a timer Hit enforces for you. Arm it with a timeout and keep renewing it while your client is healthy. If the renewals stop arriving, because your process crashed, hung or lost its network, Hit cancels every live order on your account.
+
+Arm the timer, or renew it, to lapse 30 seconds from now:
+
+```typescript
+const { lapsesAt } = (await request("POST", "/orders/cancel-all-after", {
+  timeoutSeconds: 30,
+})) as { timeoutSeconds: number; lapsesAt: string };
+```
+
+Disarm it before you shut down cleanly:
+
+```typescript
+await request("POST", "/orders/cancel-all-after", { timeoutSeconds: 0 });
+```
+
+- `timeoutSeconds` is `10` to `600`, or `0` to disarm. Each request replaces the deadline; timeouts do not add up.
+- Renew at a third of the timeout or more often, for example every 10 seconds for a 30-second timeout, so one or two lost renewals do not lapse it.
+- The account has one timer. Every API key on it, and a signed-in session on the site, share it, so two bots with different timeouts overwrite each other's. Give the account one timeout, or one process that owns the timer.
+- Once `lapsesAt` has passed, renewing or disarming answers `409` with `error: "CANCEL_ALL_AFTER_LAPSED"` while Hit cancels your orders. Keep re-sending until it answers `200`, which arms a new timer. Orders you place in the meantime are not covered until it does.
+- A fault on Hit's side that refuses your renewals, a `503` included, also lets the timer lapse and pulls your quotes. That is the safe direction, and it is deliberate.
+
+What the timer does not cover:
+
+- A create Hit had not recorded by `lapsesAt` is not swept, even if you sent it before then. Stop it with `POST /orders/void`.
+- If Hit's sweeper or its database is down, nothing fires until it is back.
+- Once the timer has fired it is gone, so nothing after that is covered until you arm a new one.
+
+The sweep can also be delayed, for example when many timers lapse at once, as when an outage on Hit's side stops every client's renewals, or while the order processor is unavailable, and your orders can still match until it reaches them. So also:
+
+- Run a second process that calls `POST /orders/cancel-all` if the first stops renewing. That covers a crashed process; if your network to Hit is down, the timer is what covers you.
+- Keep an `expiration` on your orders as a backstop. An order whose `expiration` has passed is never matched.
+
+The full request and response shapes are in the [Orders API reference](/api-reference/orders#cancel-all-after).
 
 ## Positions and Activity
 
