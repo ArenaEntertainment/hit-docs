@@ -81,6 +81,8 @@ Per-minute limits on the order routes, and what a verified key gets:
 | `POST /orders/batch`, `POST /orders/batch-cancel`, `POST /orders/cancel`, and the order reads | 400 | 4000 |
 | `POST /orders/cancel-all`, `POST /orders/cancel-event` | 100 | 1000 |
 
+`POST /orders/cancel-all-after` needs a signed-in user or a verified API key. It allows a signed-in user 120 requests a minute, and each verified API key 600 a minute. Every key and every signed-in user sending from one address also share a ceiling of 600 a minute, so several bots behind one address can get `429` while each key is under its own limit.
+
 Key management is per hour: creating a key is 5, deactivating one is 10.
 
 On `POST /wallet/split-yes-set` and `POST /wallet/convert-yes-to-no` a verified key gets a bucket of 30, refilled at an even rate that `X-RateLimit-Reset` reveals, because each request signs a delegation. See [Neg-Risk Position Actions](/api-reference/portfolio#neg-risk-position-actions).
