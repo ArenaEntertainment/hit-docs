@@ -267,13 +267,17 @@ Response type: `Order`.
 
 Returns `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"` and `errorCode: "engine-busy"` when the venue declined to admit the cancellation. Nothing was cancelled and the identical request can be re-sent. See [Admission Errors](#admission-errors).
 
+Returns `408` when the cancel was sent and no answer came back, either not in time or because the connection it went out on was lost. The cancel may still take effect, so read the order with [Get Order](#get-order) before re-sending. A re-sent cancel for an order that is already gone answers `400` with an `errorCode`, below.
+
+Returns `503` with no `error` field and a `Retry-After: 1` header when the order service could not take the command. The cancel was not sent, so nothing was cancelled; re-send after the wait. If there is any chance the cancel was sent, the answer is the `408`, never this `503`.
+
 Returns `400` when the order cannot be cancelled. Branch on `errorCode`, not on the message.
 
 | Status | Body | Meaning |
 | --- | --- | --- |
 | `400` | `errorCode: "state-conflict"` | The order is not live: it was already cancelled, executed or rejected, or another cancel finished it first. Nothing of yours is left to cancel. |
 | `400` | `errorCode: "not-found"` | Hit holds no live order with that id. Nothing of yours is left to cancel. |
-| `400` | `errorCode: "speed-bump-hold"` | The order is live and held by the market's speed bump. It was not cancelled, and will be matched once the delay has passed. |
+| `400` | `errorCode: "speed-bump-hold"` | The order is live and held by the market's speed bump. It was not cancelled, and will be matched once the delay has passed. Whatever of it rests after the delay can be cancelled as usual. |
 | `400` | `message` only | The cancel was refused for another reason, such as an order that is not yours. |
 
 A `2xx` is final: the cancellation is already durable, and a `user-order` cancellation frame that arrives after it only confirms it.
@@ -394,7 +398,7 @@ For each entry where `success` is `false`, act on `code`:
 | `code` | Order still resting | Meaning |
 | --- | --- | --- |
 | `state-conflict` | No | The order was no longer open when the cancel ran. It was filled or cancelled first, or it left the book between Hit reading your orders and the venue reading its own. Look the order up if you need its final status. |
-| `not-found` | No | No such order of yours exists. |
+| `not-found` | No | Hit holds no live order with that id. |
 | `not-attempted` | Yes | Nothing was validated or written for this order. Re-sending is safe. |
 | `engine-busy` | Yes | The venue declined to admit the cancel for this order's market. Re-send. |
 | `unknown` | Possibly | The venue cannot say whether the cancel took effect. Read your open orders before re-sending. |
