@@ -656,7 +656,7 @@ Disarm it:
 await request("POST", "/orders/cancel-all-after", { timeoutSeconds: 0 });
 ```
 
-Disarming removes the safeguard from every order still resting. When you shut down, stop sending orders and confirm that the orders you mean to pull are gone, for example with a `200` from `POST /orders/cancel-all`, before you disarm. If you cannot confirm it, leave the timer armed and let it lapse, so the sweep still pulls them.
+Disarming removes the safeguard from every order still resting. When you shut down, stop sending orders and confirm that the orders you mean to pull are gone before you disarm. A `200` from `POST /orders/cancel-all` confirms this only for the orders Hit had recorded: a create that answered `408` or `code: "unknown"` can still be recorded after the sweep and rest. Before you disarm, send each such create's body to `POST /orders/void` until it answers `200`; after that, the create can never become a live order. If you cannot confirm all of this, leave the timer armed and let it lapse. The sweep then pulls every order created by `lapsesAt`, though a create still unrecorded at that point is not covered either, and `POST /orders/void` is still how you stop it.
 
 - `timeoutSeconds` is `10` to `600`, or `0` to disarm. Each request replaces the deadline; timeouts do not add up.
 - Renew often enough that a lost renewal does not lapse the timer. The lapse is strict, so a renewal must arrive before `lapsesAt`, not at it. Every 10 seconds on a 30-second timeout survives one lost renewal with about 10 seconds to spare; losing two puts the next renewal at the deadline itself. To survive two, renew more often, for example every 8 seconds, and leave room for network and scheduling delay.
