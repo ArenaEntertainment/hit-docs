@@ -38,6 +38,8 @@ Response type: `UserPositionsResponse`.
 | `total` | integer | Yes | Total matching positions. |
 | `data` | `UserPosition[]` | Yes | User positions. |
 
+Positions are read from Hit's index of the chain, which usually trails the chain by a few seconds, so a position you acquired moments ago can be missing for that long. [Merge Positions](#merge-positions) and [Redeem Positions](#redeem-positions) read your balances from the chain instead.
+
 When Hit cannot read the markets of your positions because of a fault on its side, this endpoint answers `500` with `message: "Internal server error"`, or `503` with a `Retry-After: 1` header when the server's database connections are all in use. Re-send a `503` after the wait the header gives; a `500` is a server fault, not a problem with your request. See [Server Error Changes](/api-reference/server-error-changes).
 
 ## Get Position Value
@@ -109,7 +111,7 @@ GET /api/v1/markets/redeemable-positions
 
 **Authentication:** `API key HMAC`
 
-Returns resolved markets where you currently have a redeemable indexed position.
+Returns resolved markets where you hold a position to redeem. The list is read from Hit's index of the chain, which can trail it by a few seconds; [Redeem Positions](#redeem-positions) reads your balances from the chain, so a market can be redeemed before it appears here.
 
 Response type: `RedeemablePosition[]`.
 
@@ -131,7 +133,7 @@ POST /api/v1/markets/redeem-positions/batch
 
 **Authentication:** `API key HMAC`
 
-Redeems one or more resolved market positions in a single transaction. For a one-market redeem, send one market ID in `marketIds`.
+Redeems one or more resolved market positions in a single transaction. For a one-market redeem, send one market ID in `marketIds`. Hit reads both outcome balances of each requested market from the chain, so a position acquired seconds ago is redeemed.
 
 Request body:
 
@@ -152,7 +154,7 @@ Response type: `BatchRedeemResponse`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `marketId` | UUID string | Yes | Excluded market UUID. |
-| `reason` | enum string | Yes | `not-redeemable`, `zero-onchain-balance` or `not-binary`. |
+| `reason` | enum string | Yes | `not-redeemable` (an unknown market, or one that is not resolved), `zero-onchain-balance` (neither outcome is held on chain) or `not-binary`. |
 
 ## Get Mergeable Positions
 
@@ -162,7 +164,7 @@ GET /api/v1/markets/mergeable-positions
 
 **Authentication:** `API key HMAC`
 
-Returns active markets where you currently hold both outcome legs and can merge complete sets back into collateral.
+Returns active markets where you currently hold both outcome legs and can merge complete sets back into collateral. The list is read from Hit's index of the chain, which can trail it by a few seconds; [Merge Positions](#merge-positions) reads your balances from the chain, so a pair can be merged before it appears here.
 
 Response type: `MergeablePosition[]`.
 
@@ -184,7 +186,7 @@ POST /api/v1/markets/merge-positions/batch
 
 **Authentication:** `API key HMAC`
 
-Merges complete Yes/No sets for one or more active markets in a single transaction. For a one-market merge, send one market ID in `marketIds`. You do not provide an amount; Hit computes the merge amount from your live on-chain balances.
+Merges complete Yes/No sets for one or more active markets in a single transaction. For a one-market merge, send one market ID in `marketIds`. You do not provide an amount; Hit computes the merge amount from your live on-chain balances. The same chain read decides which requested markets are included, so a pair acquired seconds ago merges.
 
 Request body:
 
@@ -205,7 +207,7 @@ Response type: `BatchMergeResponse`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `marketId` | UUID string | Yes | Excluded market UUID. |
-| `reason` | enum string | Yes | `not-mergeable`, `only-one-side` or `not-binary`. |
+| `reason` | enum string | Yes | `not-mergeable` (an unknown market, one that cannot be merged, such as a resolved market or a market in a determined or resolved neg-risk event, or one where neither outcome is held on chain), `only-one-side` (exactly one outcome is held on chain) or `not-binary`. |
 
 ## Neg-Risk Position Actions
 
