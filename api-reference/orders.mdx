@@ -462,7 +462,7 @@ Do not compare `lapsesAt` with your own clock. Count `timeoutSeconds` from when 
   "statusCode": 409,
   "error": "CANCEL_ALL_AFTER_LAPSED",
   "lapsedAt": "2026-12-01T12:00:30.000Z",
-  "message": "This account's cancel-all-after timer lapsed at 2026-12-01T12:00:30.000Z. Every live order is being cancelled; the timer cannot be renewed or disarmed until that has finished. Re-send to arm a new timer."
+  "message": "This account's cancel-all-after timer lapsed at 2026-12-01T12:00:30.000Z. Its live orders created at or before the timer's deadline are being cancelled; the timer cannot be renewed or disarmed until that has finished. Re-send once it has: a renewal then arms a new timer, and a disarm leaves no timer."
 }
 ```
 
