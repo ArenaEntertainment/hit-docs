@@ -17,22 +17,28 @@ GET /api/v1/trades
 
 Returns one row per maker fill, newest first. A trade whose taker crossed several makers comes back as several rows with the same `id`, one per maker. Each row's `size` and `price` are that maker's part of the trade, so a trade's rows add up to the taker's fill. For example, a taker who bought 10 NO from two makers buying YES at 0.40 and 0.39 reads as `5 @ 0.60` and `5 @ 0.61`.
 
+A trade with no maker fill comes back as one row with `fillId` `null`. Its `price` and `size` are the taker's fill, or `null` if there is none, and `maker`, `makerTokenId`, `makerSide` and `makerPrice` are `null`.
+
+<Note>
+  Some older trades with one maker read differently from before. Until mid-May 2026, a mint or a merge against one maker was stored, and reported, at that maker's price, in the maker's token: buying NO against one maker buying YES at 0.40 read as NO at `0.40`. It now reads as NO at `0.60`, in `tokenId` like every other row, with the `0.40` in `makerPrice`. Read again any such row you have kept.
+</Note>
+
 Query parameters:
 
 | Query | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | UUID string | No | Trade UUID. |
 | `market` | UUID string | No | Market UUID. |
-| `taker` | address string | No | Taker wallet address. |
+| `taker` | address string | No | Taker wallet address. Returns every row of the taker's trades. |
 | `maker` | address string | No | Maker wallet address. Returns only that maker's rows. |
-| `user` | address string | No | Match trades where this wallet is maker or taker. Overrides `maker` and `taker`. For a maker, returns only that maker's rows. |
+| `user` | address string | No | Returns all rows for trades where this wallet is the taker, plus rows where it is the maker. Overrides `maker` and `taker`. |
 | `limit` | integer | No | Maximum rows. Default `100`, maximum `500`. A trade's rows can span several pages. |
 | `cursor` | string | No | The previous page's `nextCursor`. An empty value counts as absent; a malformed one is refused with `400`, as is combining it with `before` or `beforeId`. |
 | `after` | integer | No | Return rows matched after this Unix timestamp. |
 | `before` | integer | No | Return rows matched before this Unix timestamp. Kept for existing clients; use `cursor` to page. |
 | `beforeId` | UUID string | No | Trade UUID to send with `before`. Kept for existing clients: `before` is whole seconds, so this pair can skip rows matched in the same second as the page's last row, including the rest of a trade split across pages. Use `cursor` instead. |
 
-For the next page, send the same query with `cursor` set to the `nextCursor` of the page you have.
+For the next page, keep the same filters and set `cursor` to the previous page's `nextCursor`. Omit `before` and `beforeId` when sending `cursor`.
 
 Response type: `TradesListResponse`.
 
