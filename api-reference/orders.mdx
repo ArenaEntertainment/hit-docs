@@ -277,7 +277,7 @@ Returns `400` when the order cannot be cancelled. Branch on `errorCode`, not on 
 | --- | --- | --- |
 | `400` | `errorCode: "state-conflict"` | The order is not live: it was already cancelled, executed or rejected, or another cancel finished it first. Nothing of yours is left to cancel. |
 | `400` | `errorCode: "not-found"` | Hit holds no live order with that id. Nothing of yours is left to cancel. |
-| `400` | `errorCode: "speed-bump-hold"` | The order is live and held by the market's speed bump. It was not cancelled, and will be matched once the delay has passed. Whatever of it rests after the delay can be cancelled as usual. |
+| `400` | `errorCode: "speed-bump-hold"` | The order is live and held by the market's speed bump. It was not cancelled, and will be matched once the delay has passed. Once its match is decided, whatever of it rests can be cancelled as usual. |
 | `400` | `message` only | The cancel was refused for another reason, such as an order that is not yours. |
 
 A `2xx` is final: the cancellation is already durable, and a `user-order` cancellation frame that arrives after it only confirms it.
@@ -336,11 +336,15 @@ Request body:
 | --- | --- | --- | --- |
 | `market` | UUID string | Yes | Market UUID. |
 
-Response type: `Order[]`.
+Response type: `BatchCancelOrdersResponse`, the same body as [Cancel Batch Orders](#cancel-batch-orders), with status `200` when every order you held in the market is off the book, cancelled by this request or already gone when it arrived, and `207` when at least one is still resting, such as an order held by the speed bump (`code: "speed-bump-hold"`). `results` is empty when you held none. Read each entry's `code` rather than `success`: `state-conflict` and `not-found` are unsuccessful entries for orders that were already gone.
 
 It cancels only orders Hit has recorded. A create still in flight, answered `408` or `code: "unknown"`, is not covered, and can be recorded after this request; stop it with [Void Order](#void-order).
 
 Returns `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"` and `errorCode: "engine-busy"` when the venue declined to admit the cancellation. Nothing was cancelled and the identical request can be re-sent. See [Admission Errors](#admission-errors).
+
+Returns `408` when the cancel was sent and no answer came back, either not in time or because the connection it went out on was lost. The cancel may still take effect, so read your open orders in that market with [List Orders](#list-orders) before re-sending.
+
+Returns `503` with no `error` field and a `Retry-After: 1` header when the order service could not take the command. The cancel was not sent, so nothing was cancelled; re-send after the wait. If there is any chance the cancel was sent, the answer is the `408`, never this `503`.
 
 ## Cancel Event Orders
 
