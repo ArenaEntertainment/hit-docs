@@ -47,7 +47,7 @@ When you present a JWT instead:
 | Endpoint | JWT fails verification | JWT could not be verified |
 | --- | --- | --- |
 | Requires a JWT, or accepts one in place of an API key | `401` | `503` with `error: CREDENTIAL_UNVERIFIABLE`, as above |
-| `GET /markets`, `GET /markets/{id_or_slug}`, `GET /markets/{id_or_slug}/users`, `GET /markets/{id_or_slug}/holders` and `GET /markets/activity` when you send no `hit-api-key` (with one, the JWT is ignored and the key decides); `GET /markets/activity/{marketId}`, `GET /leaderboards`, `GET /rewards/leaderboard` | `403` | `403` |
+| `GET /markets`, `GET /markets/{id_or_slug}`, `GET /markets/{id_or_slug}/users`, `GET /markets/{id_or_slug}/holders` and `GET /markets/activity` when you send no `hit-api-key` (with one, the JWT is ignored and the key decides); `GET /markets/activity/{marketId}`, `GET /leaderboards`, `GET /rewards/leaderboard` | `401` with the message `Authentication failed` | `503` with `error: CREDENTIAL_UNVERIFIABLE`, as above |
 | `GET /events`, `GET /events/{id_or_slug}`, `GET /events/{id_or_slug}/volume`, `GET /events/{id}/positions` | Answered as a request with no credential | Answered as a request with no credential |
 
 ## WebSocket Auth Payload
