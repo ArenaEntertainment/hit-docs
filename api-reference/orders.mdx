@@ -540,7 +540,7 @@ None of these values means your order is invalid or your balance is insufficient
 | `cancelSource` | string | No | Cancellation source. Present only once the order is cancelled. |
 | `metadata` | object | No | Additional order metadata. |
 
-`OrderWithMarket` contains every `Order` field except `inflightAmount`, `bookedAt`, `source` and `cancelSource`, plus required `marketInfo: OrderMarketInfo`. `GET /orders`, `GET /orders/paginated` and `GET /orders/{id}` return this enriched shape. Order values returned by create-order, cancel-order and cancel-market endpoints use the plain `Order` shape. Batch and cancel-all responses use the wrapper types documented above.
+`OrderWithMarket` contains every `Order` field except `inflightAmount`, `bookedAt`, `source` and `cancelSource`, plus required `marketInfo: OrderMarketInfo`. `GET /orders`, `GET /orders/paginated` and `GET /orders/{id}` return this enriched shape. Order values returned by the create-order and cancel-order endpoints use the plain `Order` shape. Batch, cancel-market and cancel-all responses use the wrapper types documented above.
 
 `OrderMarketInfo`:
 
