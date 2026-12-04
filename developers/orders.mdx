@@ -550,6 +550,7 @@ Your own writes are already visible to these reads. A create or cancel this API 
 | `POST /orders/cancel-event` | Cancel all your orders across every market in one event |
 | `POST /orders/cancel-all` | Cancel all your orders |
 | `POST /orders/void` | Stop an order whose create you could not confirm, by the body you sent |
+| `POST /orders/cancel-all-after` | Arm, renew or disarm a timer that cancels all your orders if you stop renewing it |
 
 Cancel one order:
 
@@ -585,7 +586,8 @@ Cancellations fail in different shapes depending on the route:
 
 | Request | Failure to handle |
 | --- | --- |
-| `POST /orders/{id}/cancel`, `POST /orders/cancel` | `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"`, `errorCode: "engine-busy"` and a `Retry-After` header |
+| `POST /orders/{id}/cancel` | `400` with `errorCode` for an order that is already gone or held by the speed bump, see [Cancel Order](/api-reference/orders#cancel-order). `408` when no answer came back: read the order before re-sending. `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"`, `errorCode: "engine-busy"` and a `Retry-After` header |
+| `POST /orders/cancel` | `207` when any order is still resting, such as one held by the speed bump: read `code` in `results`, see [Cancel Market Orders](/api-reference/orders#cancel-market-orders). `408` when no answer came back: read your open orders in that market before re-sending. `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"`, `errorCode: "engine-busy"` and a `Retry-After` header |
 | `POST /orders/batch-cancel` | `500`, `408`, `503` or `409`, each with its own meaning |
 | `POST /orders/cancel-all`, `POST /orders/cancel-event` | `207` when any order is still resting, `503` with an `outcome`, `409` or `422`, and unsuccessful entries in `results` |
 
@@ -637,6 +639,45 @@ The cancel-all and cancel-event responses used to carry five market-level fields
 
 Full response shapes are in the [Orders API reference](/api-reference/orders#cancel-sweep-response).
 
+### Cancel all your orders if you stop checking in
+
+`POST /orders/cancel-all-after` is a timer Hit enforces for you. Arm it with a timeout and keep renewing it while your client is healthy. If the renewals stop arriving, because your process crashed, hung or lost its network, Hit cancels every live order on your account.
+
+Arm the timer, or renew it, to lapse 30 seconds from now:
+
+```typescript
+const { lapsesAt } = (await request("POST", "/orders/cancel-all-after", {
+  timeoutSeconds: 30,
+})) as { timeoutSeconds: number; lapsesAt: string };
+```
+
+Disarm it:
+
+```typescript
+await request("POST", "/orders/cancel-all-after", { timeoutSeconds: 0 });
+```
+
+Disarming removes the safeguard from every order still resting. When you shut down, stop sending orders and confirm that the orders you mean to pull are gone before you disarm. A `200` from `POST /orders/cancel-all` confirms this only for the orders Hit had recorded: a create that answered `408` or `code: "unknown"` can still be recorded after the sweep and rest. Before you disarm, send each such create's body to `POST /orders/void` until it answers `200`; after that, the create can never become a live order. If you cannot confirm all of this, leave the timer armed and let it lapse. The sweep then pulls every order created by `lapsesAt`, though a create still unrecorded at that point is not covered either, and `POST /orders/void` is still how you stop it.
+
+- `timeoutSeconds` is `10` to `600`, or `0` to disarm. Each request replaces the deadline; timeouts do not add up.
+- Renew often enough that a lost renewal does not lapse the timer. The lapse is strict, so a renewal must arrive before `lapsesAt`, not at it. Every 10 seconds on a 30-second timeout survives one lost renewal with about 10 seconds to spare; losing two puts the next renewal at the deadline itself. To survive two, renew more often, for example every 8 seconds, and leave room for network and scheduling delay.
+- The account has one timer. Every API key on it, and a signed-in session on the site, share it, so two bots with different timeouts overwrite each other's. Sharing one timeout does not make it cover each bot either: a healthy bot that keeps renewing keeps the timer armed after another bot on the account has crashed, and the crashed bot's quotes stay live. If one bot's failure should pull the account's quotes, have one process renew the timer, and only while every bot it covers is healthy. Bots that need independent timers need separate accounts.
+- Once `lapsesAt` has passed, renewing or disarming answers `409` with `error: "CANCEL_ALL_AFTER_LAPSED"` while Hit cancels your orders. Keep re-sending until it answers `200`. A renewal's `200` arms a new timer; a disarm's `200` has `lapsesAt: null` and leaves you with no timer. Orders you place in the meantime are not covered until a `200` carrying a non-null `lapsesAt`, so wait for one before you resume quoting.
+- A fault on Hit's side that refuses your renewals, a `503` included, also lets the timer lapse and pulls your quotes. That is the safe direction, and it is deliberate.
+
+What the timer does not cover:
+
+- A create Hit had not recorded by `lapsesAt` is not swept, even if you sent it before then. Stop it with `POST /orders/void`.
+- If Hit's sweeper or its database is down, nothing fires until it is back.
+- Once the timer has fired it is gone, so nothing after that is covered until you arm a new one.
+
+The sweep can also be delayed, for example when many timers lapse at once, as when an outage on Hit's side stops every client's renewals, or while the order processor is unavailable, and your orders can still match until it reaches them. So also:
+
+- Run a second process that calls `POST /orders/cancel-all` if the first stops renewing. That covers a crashed process; if your network to Hit is down, the timer is what covers you.
+- Keep an `expiration` on your orders as a backstop. An order whose `expiration` has passed is never matched. Keep it long rather than replacing quotes on a short cycle, which costs you twice: a replacement is a new order, so it joins the back of its price level, and its reward age starts over. An order scores no liquidity-reward samples until it has rested the market's minimum order lifetime, 60 seconds by default, so a quote replaced every 30 seconds earns none.
+
+The full request and response shapes are in the [Orders API reference](/api-reference/orders#cancel-all-after).
+
 ## Positions and Activity
 
 These endpoints also accept API key authentication:
@@ -651,6 +692,8 @@ These endpoints also accept API key authentication:
 | `POST /markets/redeem-positions/batch` | Redeem one or more resolved market positions |
 | `GET /markets/mergeable-positions` | Active markets where you hold both outcome legs |
 | `POST /markets/merge-positions/batch` | Merge one or more complete Yes/No sets back into collateral |
+| `POST /wallet/split-position` | Split USDC into the Yes and No tokens of one market |
+| `POST /wallet/merge-position` | Merge an amount of one market's Yes and No tokens back into USDC |
 | `POST /wallet/convert-positions` | Convert NO positions across the markets of one neg-risk event |
 | `POST /wallet/merge-yes-set` | Merge the YES set of a neg-risk event back into USDC |
 | `POST /wallet/split-yes-set` | Split USDC into the YES set of a neg-risk event |

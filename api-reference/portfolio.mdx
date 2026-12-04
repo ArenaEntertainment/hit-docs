@@ -38,6 +38,8 @@ Response type: `UserPositionsResponse`.
 | `total` | integer | Yes | Total matching positions. |
 | `data` | `UserPosition[]` | Yes | User positions. |
 
+Positions are read from Hit's index of the chain, which usually trails the chain by a few seconds, so a position you acquired moments ago can be missing for that long. [Merge Positions](#merge-positions) and [Redeem Positions](#redeem-positions) read your balances from the chain instead.
+
 When Hit cannot read the markets of your positions because of a fault on its side, this endpoint answers `500` with `message: "Internal server error"`, or `503` with a `Retry-After: 1` header when the server's database connections are all in use. Re-send a `503` after the wait the header gives; a `500` is a server fault, not a problem with your request. See [Server Error Changes](/api-reference/server-error-changes).
 
 ## Get Position Value
@@ -109,7 +111,7 @@ GET /api/v1/markets/redeemable-positions
 
 **Authentication:** `API key HMAC`
 
-Returns resolved markets where you currently have a redeemable indexed position.
+Returns resolved markets where you hold a position to redeem. The list is read from Hit's index of the chain, which can trail it by a few seconds; [Redeem Positions](#redeem-positions) reads your balances from the chain, so a market can be redeemed before it appears here.
 
 Response type: `RedeemablePosition[]`.
 
@@ -131,7 +133,7 @@ POST /api/v1/markets/redeem-positions/batch
 
 **Authentication:** `API key HMAC`
 
-Redeems one or more resolved market positions in a single transaction. For a one-market redeem, send one market ID in `marketIds`.
+Redeems one or more resolved market positions in a single transaction. For a one-market redeem, send one market ID in `marketIds`. For each requested market that can be redeemed, Hit reads both outcome balances from the chain, so you can redeem a position before it appears in [Get Redeemable Positions](#get-redeemable-positions).
 
 Request body:
 
@@ -152,7 +154,7 @@ Response type: `BatchRedeemResponse`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `marketId` | UUID string | Yes | Excluded market UUID. |
-| `reason` | enum string | Yes | `not-redeemable`, `zero-onchain-balance` or `not-binary`. |
+| `reason` | enum string | Yes | `not-redeemable` (an unknown market, or one that cannot be redeemed, such as a market that is not resolved), `zero-onchain-balance` (neither outcome is held on chain) or `not-binary` (a defensive check: the market is missing an outcome token). |
 
 ## Get Mergeable Positions
 
@@ -162,7 +164,7 @@ GET /api/v1/markets/mergeable-positions
 
 **Authentication:** `API key HMAC`
 
-Returns active markets where you currently hold both outcome legs and can merge complete sets back into collateral.
+Returns active markets where you currently hold both outcome legs and can merge complete sets back into collateral. The list is read from Hit's index of the chain, which can trail it by a few seconds; [Merge Positions](#merge-positions) reads your balances from the chain, so a pair can be merged before it appears here.
 
 Response type: `MergeablePosition[]`.
 
@@ -184,7 +186,7 @@ POST /api/v1/markets/merge-positions/batch
 
 **Authentication:** `API key HMAC`
 
-Merges complete Yes/No sets for one or more active markets in a single transaction. For a one-market merge, send one market ID in `marketIds`. You do not provide an amount; Hit computes the merge amount from your live on-chain balances.
+Merges complete Yes/No sets for one or more active markets in a single transaction. For a one-market merge, send one market ID in `marketIds`. You do not provide an amount; Hit computes the merge amount from your live on-chain balances. For each requested market that can be merged, the same chain read decides whether it is included, so you can merge a pair before it appears in [Get Mergeable Positions](#get-mergeable-positions).
 
 Request body:
 
@@ -205,7 +207,95 @@ Response type: `BatchMergeResponse`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `marketId` | UUID string | Yes | Excluded market UUID. |
-| `reason` | enum string | Yes | `not-mergeable`, `only-one-side` or `not-binary`. |
+| `reason` | enum string | Yes | `not-mergeable` (an unknown market, one that cannot be merged, such as a resolved market or a market in a determined or resolved neg-risk event, or one where neither outcome is held on chain), `only-one-side` (exactly one outcome is held on chain) or `not-binary` (a defensive check: the market is missing an outcome token). |
+
+## Split and Merge One Market
+
+These two routes split USDC into the Yes and No tokens of one market, or merge a pair back into USDC, for an amount you choose. Each works on a binary market and on a market of a neg-risk event. Each submits a single transaction from your wallet and answers `201` with `{ "txHash": "0x..." }`. The routes are on `/wallet`, not `/markets`.
+
+**Authentication:** `API key HMAC`
+
+Common behaviour:
+
+- `amount` is in base units, not tokens: a positive whole number as a string of digits, with no leading zeros, at most 78 digits and no larger than the uint256 maximum. USDC and the outcome tokens have 6 decimals, so `"1000000"` is 1 USDC, or one Yes and one No token. A token amount such as `"1.5"` is refused with a generic `400` that has no `code`, as is a body with a property the route does not declare.
+- An unknown `marketId` is refused with `404`. A market whose event is resolved is refused with `400` `Trading is suspended for this market`; redeem it instead.
+- A wallet with no address, `errorCode: "wallet-code-changed"` and the `Signature required` messages are refused as described under [Neg-Risk Position Actions](#neg-risk-position-actions). Merge One Market runs under your wallet's standing delegation, so it asks for a signature only when that delegation has to be signed; Split One Market signs on every request.
+- Rate limit: Split One Market signs a delegation on every request, so a verified API key gets a bucket of 30 requests on it, refilled at an even rate. `X-RateLimit-Limit` shows the capacity. Keys and signed-in users sending from one network address also share a per-address limit on it. Merge One Market gives a key the usual verified-key limit.
+
+Refusals both routes can return:
+
+| Status | `code` | Meaning | What to do |
+| --- | --- | --- | --- |
+| `400` | `would_revert` | The simulation of the action reverted, so nothing was sent. A merge of more than you hold of either token reverts. | Sending the same request again normally fails the same way. |
+| `409` | `outcome_unknown` | The transaction may have been sent and may still go through. The answer carries no transaction hash. | Check your positions before sending the request again. For a while after the first send, the same request is refused with `in_flight` and nothing is sent, but that refusal can end before a merge lands. |
+| `409` | `in_flight` | Another action for your wallet is in progress. Nothing was sent. | The pending transaction may be this same request, sent earlier. Check its result before sending the request again. |
+| `422` | `not_broadcast` | The action was refused before the send, for a reason with no code of its own. Nothing was sent. | The same request can be sent again. |
+| `422` | `too_large_for_one_transaction` | The action needs more gas than one transaction may use. Nothing was sent. | The same request is refused again. |
+
+### Split One Market
+
+```text
+POST /api/v1/wallet/split-position
+```
+
+**Authentication:** `API key HMAC`
+
+Splits `amount` of USDC into `amount` of the Yes token and `amount` of the No token of the market. Your wallet must hold at least `amount` of USDC.
+
+Request body:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `marketId` | UUID string | Yes | The market to split into. |
+| `amount` | string | Yes | USDC to split, in base units. |
+
+Request example:
+
+```json
+{
+  "marketId": "0b6a8f3e-5d52-4b3c-9d3a-6f0c2e1a7b11",
+  "amount": "1000000"
+}
+```
+
+Response type: `{ txHash: string }`.
+
+Refusals specific to this route:
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| `400` | `insufficient_usdc` | Your wallet holds less USDC than `amount`. Nothing was signed. |
+| `503` | `usdc_unavailable` | Your USDC balance could not be read. Nothing was signed or sent, so the request can be sent again. It carries no `Retry-After`. |
+
+### Merge One Market
+
+```text
+POST /api/v1/wallet/merge-position
+```
+
+**Authentication:** `API key HMAC`
+
+Merges `amount` of the Yes token and `amount` of the No token of the market back into `amount` USDC. You must hold at least `amount` of each. To merge every pair you hold without naming an amount, use [Merge Positions](#merge-positions).
+
+Request body:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `marketId` | UUID string | Yes | The market to merge. |
+| `amount` | string | Yes | Amount of each token to merge, in base units. |
+
+Request example:
+
+```json
+{
+  "marketId": "0b6a8f3e-5d52-4b3c-9d3a-6f0c2e1a7b11",
+  "amount": "1000000"
+}
+```
+
+Response type: `{ txHash: string }`.
+
+This route has no refusals of its own beyond the common ones.
 
 ## Neg-Risk Position Actions
 
@@ -229,7 +319,7 @@ Refusals every route can return:
 | Status | `code` | Meaning | What to do |
 | --- | --- | --- | --- |
 | `400` | `would_revert` | The simulation of the action reverted, so nothing was sent. | Sending the same request again normally fails the same way. |
-| `409` | `outcome_unknown` | The transaction may have been sent and may still go through. The answer carries no transaction hash. | Check your positions before sending the request again. |
+| `409` | `outcome_unknown` | The transaction may have been sent and may still go through. The answer carries no transaction hash. | Check your positions before sending the request again. For a while after the first send, the same request is refused with `in_flight` and nothing is sent, but that refusal can end before a `merge-yes-set` or `convert-positions` lands. |
 | `409` | `in_flight` | Another action for your wallet, or a redemption that may still land, is in progress. Nothing was sent. | The pending transaction may be this same request, sent earlier. Check its result, or your positions, before deciding whether to send the request again. |
 | `422` | `not_broadcast` | The action was refused before the send, for a reason with no code of its own. Nothing was sent. | The same request can be sent again. The body does not name the cause; if it repeats, see the session signer note above. |
 | `422` | `too_large_for_one_transaction` | The action needs more gas than one transaction may use. Nothing was sent. | The same request is refused again. |

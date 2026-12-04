@@ -15,41 +15,57 @@ GET /api/v1/trades
 
 **Authentication:** `Public`
 
+Returns one row per maker fill, newest first. A trade whose taker crossed several makers comes back as several rows with the same `id`, one per maker. Each row's `size` and `price` are that maker's part of the trade, so a trade's rows add up to the taker's fill. For example, a taker who bought 10 NO from two makers buying YES at 0.40 and 0.39 reads as `5 @ 0.60` and `5 @ 0.61`.
+
+A trade with no maker fill comes back as one row with `fillId` `null`. Its `price` and `size` are the taker's fill, or `null` if there is none, and `maker`, `makerTokenId`, `makerSide` and `makerPrice` are `null`.
+
+<Note>
+  Some older trades with one maker read differently from before. Until mid-May 2026, a mint or a merge against one maker was stored, and reported, at that maker's price, in the maker's token: buying NO against one maker buying YES at 0.40 read as NO at `0.40`. It now reads as NO at `0.60`, in `tokenId` like every other row, with the `0.40` in `makerPrice`. Read again any such row you have kept.
+</Note>
+
 Query parameters:
 
 | Query | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | UUID string | No | Trade UUID. |
 | `market` | UUID string | No | Market UUID. |
-| `taker` | address string | No | Taker wallet address. |
-| `maker` | address string | No | Maker wallet address. |
-| `user` | address string | No | Match trades where this wallet is maker or taker. Overrides `maker` and `taker`. |
-| `limit` | integer | No | Maximum rows. Default `100`, maximum `500`. |
-| `before` | integer | No | Return trades matched before this Unix timestamp. |
-| `after` | integer | No | Return trades matched after this Unix timestamp. |
-| `beforeId` | UUID string | No | Stable tie-break cursor to send with `before`. |
+| `taker` | address string | No | Taker wallet address. Returns every row of the taker's trades. |
+| `maker` | address string | No | Maker wallet address. Returns only that maker's rows. |
+| `user` | address string | No | Returns all rows for trades where this wallet is the taker, plus rows where it is the maker. Overrides `maker` and `taker`. |
+| `limit` | integer | No | Maximum rows. Default `100`, maximum `500`. A trade's rows can span several pages. |
+| `cursor` | string | No | The previous page's `nextCursor`. An empty value counts as absent; a malformed one is refused with `400`, as is combining it with `before` or `beforeId`. |
+| `after` | integer | No | Return rows matched after this Unix timestamp. |
+| `before` | integer | No | Return rows matched before this Unix timestamp. Kept for existing clients; use `cursor` to page. |
+| `beforeId` | UUID string | No | Trade UUID to send with `before`. Kept for existing clients: `before` is whole seconds, so this pair can skip rows matched in the same second as the page's last row, including the rest of a trade split across pages. Use `cursor` instead. |
+
+For the next page, keep the same filters and set `cursor` to the previous page's `nextCursor`. Omit `before` and `beforeId` when sending `cursor`.
 
 Response type: `TradesListResponse`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `data` | `Trade[]` | Yes | Matching trades. |
-| `hasMore` | boolean | Yes | Whether additional trades are available. |
+| `data` | `Trade[]` | Yes | Matching rows. |
+| `hasMore` | boolean | Yes | Whether more rows follow this page. |
+| `nextCursor` | string or null | Yes | Send as `cursor` to read the next page. Non-null exactly when `hasMore` is `true`. |
 
 `Trade`:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `id` | UUID string | Yes | Trade UUID. |
+| `id` | UUID string | Yes | Trade UUID. Shared by every row of the trade. |
+| `fillId` | UUID string or null | Yes | The maker fill this row reports. `null` only for a trade with no maker fill. |
 | `market` | UUID string | Yes | Market UUID. |
-| `tokenId` | string | Yes | Traded outcome token ID. |
-| `price` | string or null | Yes | Trade price from the taker fill. |
-| `size` | string or null | Yes | Trade size from the taker fill. |
-| `side` | integer | Yes | `0` buy, `1` sell. |
+| `tokenId` | string | Yes | The taker's outcome token ID. |
+| `price` | string or null | Yes | This maker's part of the trade, priced in `tokenId`. |
+| `size` | string or null | Yes | This maker's part of the trade, in shares. |
+| `side` | integer | Yes | The taker's side: `0` buy, `1` sell. |
 | `status` | enum string | Yes | `MATCHED`, `MINED`, `CONFIRMED` or `FAILED`. |
 | `txHash` | string or null | Yes | Transaction hash once mined. |
 | `taker` | address string or null | Yes | Taker wallet. |
-| `maker` | address string or null | Yes | Maker wallet. |
+| `maker` | address string or null | Yes | This row's maker wallet. |
+| `makerTokenId` | string or null | Yes | The outcome token the maker traded. Equals `tokenId` when the maker took the other side of the taker's token; it is the market's other token when both bought (a mint) or both sold (a merge). |
+| `makerSide` | integer or null | Yes | The maker's side: `0` buy, `1` sell. |
+| `makerPrice` | string or null | Yes | The maker's own price, in `makerTokenId`. |
 | `matchedAt` | integer | Yes | Match time as a Unix timestamp. |
 | `confirmedAt` | integer or null | Yes | Confirmation time as a Unix timestamp. |
 

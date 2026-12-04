@@ -267,6 +267,21 @@ Response type: `Order`.
 
 Returns `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"` and `errorCode: "engine-busy"` when the venue declined to admit the cancellation. Nothing was cancelled and the identical request can be re-sent. See [Admission Errors](#admission-errors).
 
+Returns `408` when the cancel was sent and no answer came back, either not in time or because the connection it went out on was lost. The cancel may still take effect, so read the order with [Get Order](#get-order) before re-sending. A re-sent cancel for an order that is already gone answers `400` with an `errorCode`, below.
+
+Returns `503` with no `error` field and a `Retry-After: 1` header when the order service could not take the command. The cancel was not sent, so nothing was cancelled; re-send after the wait. If there is any chance the cancel was sent, the answer is the `408`, never this `503`.
+
+Returns `400` when the order cannot be cancelled. Branch on `errorCode`, not on the message.
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| `400` | `errorCode: "state-conflict"` | The order is not live: it was already cancelled, executed or rejected, or another cancel finished it first. Nothing of yours is left to cancel. |
+| `400` | `errorCode: "not-found"` | Hit holds no live order with that id. Nothing of yours is left to cancel. |
+| `400` | `errorCode: "speed-bump-hold"` | The order is live and held by the market's speed bump. It was not cancelled, and will be matched once the delay has passed. Once its match is decided, whatever of it rests can be cancelled as usual. |
+| `400` | `message` only | The cancel was refused for another reason, such as an order that is not yours. |
+
+A `2xx` is final: the cancellation is already durable, and a `user-order` cancellation frame that arrives after it only confirms it.
+
 ## Cancel Batch Orders
 
 ```text
@@ -321,11 +336,15 @@ Request body:
 | --- | --- | --- | --- |
 | `market` | UUID string | Yes | Market UUID. |
 
-Response type: `Order[]`.
+Response type: `BatchCancelOrdersResponse`, the same body as [Cancel Batch Orders](#cancel-batch-orders), with status `200` when every order you held in the market is off the book, cancelled by this request or already gone when it arrived, and `207` when at least one is still resting, such as an order held by the speed bump (`code: "speed-bump-hold"`). `results` is empty when you held none. Read each entry's `code` rather than `success`: `state-conflict` and `not-found` are unsuccessful entries for orders that were already gone.
 
 It cancels only orders Hit has recorded. A create still in flight, answered `408` or `code: "unknown"`, is not covered, and can be recorded after this request; stop it with [Void Order](#void-order).
 
 Returns `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"` and `errorCode: "engine-busy"` when the venue declined to admit the cancellation. Nothing was cancelled and the identical request can be re-sent. See [Admission Errors](#admission-errors).
+
+Returns `408` when the cancel was sent and no answer came back, either not in time or because the connection it went out on was lost. The cancel may still take effect, so read your open orders in that market with [List Orders](#list-orders) before re-sending.
+
+Returns `503` with no `error` field and a `Retry-After: 1` header when the order service could not take the command. The cancel was not sent, so nothing was cancelled; re-send after the wait. If there is any chance the cancel was sent, the answer is the `408`, never this `503`.
 
 ## Cancel Event Orders
 
@@ -383,7 +402,7 @@ For each entry where `success` is `false`, act on `code`:
 | `code` | Order still resting | Meaning |
 | --- | --- | --- |
 | `state-conflict` | No | The order was no longer open when the cancel ran. It was filled or cancelled first, or it left the book between Hit reading your orders and the venue reading its own. Look the order up if you need its final status. |
-| `not-found` | No | No such order of yours exists. |
+| `not-found` | No | Hit holds no live order with that id. |
 | `not-attempted` | Yes | Nothing was validated or written for this order. Re-sending is safe. |
 | `engine-busy` | Yes | The venue declined to admit the cancel for this order's market. Re-send. |
 | `unknown` | Possibly | The venue cannot say whether the cancel took effect. Read your open orders before re-sending. |
@@ -402,6 +421,69 @@ Entries carry no market ID.
 | `503` | `error: "CREDENTIAL_UNVERIFIABLE"` | Your API key could not be checked, so the request was not attempted and nothing was cancelled. No `results` and no `Retry-After`. See [Authentication](/api-reference/authentication). |
 
 Branch on the status first, then on `error`. Do not branch on `message`.
+
+## Cancel All After
+
+```text
+POST /api/v1/orders/cancel-all-after
+```
+
+**Authentication:** `JWT` or `API key HMAC`
+
+Arms, renews or disarms a timer that Hit enforces for you: if you stop renewing it, Hit cancels every live order on your account. It covers what your client cannot cover for itself, a process that has crashed, hung or lost its network. Accounts that never arm a timer see no change. See [Cancel all your orders if you stop checking in](/developers/orders#cancel-all-your-orders-if-you-stop-checking-in) for how to use it.
+
+Request body:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `timeoutSeconds` | integer | Yes | `10` to `600` arms the timer to lapse this many seconds from now, or renews an armed timer to lapse this many seconds from now. A renewal replaces the deadline; timeouts do not add up. `0` disarms the timer. |
+
+Any other value is refused `400` and the timer is not changed: `1` to `9`, more than `600`, a negative number, a fraction, `null`, a missing field, or a number sent as a string such as `"30"`. A body carrying any other field is refused too. The `400` body says `Validation failed` and names the field in `errors`.
+
+Response: `200`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `timeoutSeconds` | integer | Yes | The timeout you sent. |
+| `lapsesAt` | string (date-time) or `null` | Yes | The deadline, on Hit's clock. Renew before it. `null` after a disarm, including a disarm that found no timer. |
+
+```json
+{ "timeoutSeconds": 30, "lapsesAt": "2026-12-01T12:00:30.000Z" }
+```
+
+Do not compare `lapsesAt` with your own clock. Count `timeoutSeconds` from when you sent the request.
+
+**One timer per account.** Every API key on the account, and a signed-in session on the site, share the same timer, and each request replaces the timeout the last one set.
+
+**The lapse is strict.** From the moment `lapsesAt` passes on Hit's clock, nothing you send changes the timer: a renewal or a disarm is answered `409` with `error: "CANCEL_ALL_AFTER_LAPSED"`, and the sweep runs regardless. Once the sweep has finished, the timer is gone: a renewal re-sent then arms a new timer, and a disarm re-sent answers `200` with `lapsesAt: null`, leaving no timer. So after a `409`, re-send until it answers `200`, and treat yourself as covered only once a `200` carries a non-null `lapsesAt`.
+
+```json
+{
+  "statusCode": 409,
+  "error": "CANCEL_ALL_AFTER_LAPSED",
+  "lapsedAt": "2026-12-01T12:00:30.000Z",
+  "message": "This account's cancel-all-after timer lapsed at 2026-12-01T12:00:30.000Z. Every live order is being cancelled; the timer cannot be renewed or disarmed until that has finished. Re-send to arm a new timer."
+}
+```
+
+The body also carries `timestamp` and `path`, and there is no `Retry-After` header. `lapsedAt` is the deadline that passed. Branch on `error`, not on `message`.
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| `400` | `message: "Validation failed"`, `errors` | `timeoutSeconds` is not `0` or `10` to `600`, or the body carries another field. The timer was not changed. |
+| `409` | `error: "CANCEL_ALL_AFTER_LAPSED"`, `lapsedAt` | The timer has lapsed and its sweep has not finished. Re-send until it answers `200`. A renewal's `200` arms a new timer; a disarm's leaves none. |
+| `429` | | A signed-in user may send 120 requests a minute, and each verified API key 600. Each key on an account has a bucket of its own, but every key and signed-in user sending from one address also share a ceiling of 600 a minute. See [Rate Limits](/api-reference/introduction#rate-limits). |
+| `503` | No `error` field, `message: "Service temporarily unavailable"` | A database connection could not be had in time. The timer was not changed. Carries `Retry-After: 1`; re-send after the wait. |
+| `503` | `error: "CREDENTIAL_UNVERIFIABLE"` | Your API key or JWT could not be checked. Nothing was done. See [Authentication](/api-reference/authentication). |
+| `500` | `message` | An unexpected fault. The timer may or may not have changed. Re-send: arming again renews the timer, and disarming again answers `200`. |
+
+The timer can be armed, renewed and disarmed while order placement is paused, and it still fires.
+
+**When the timer lapses**, Hit checks for lapsed timers every 2 seconds, so the sweep normally begins within about 3 seconds of `lapsesAt`. It cancels every order on your account that was created at or before `lapsesAt` and is still live, in every market, including orders you placed on the site and orders the market's speed bump is holding. Unlike [Cancel All Orders](#cancel-all-orders), it has no limit on how many markets it covers. A sweep that does not clear every market is sent again, backing off from 2 seconds up to 30, until it does. Then the timer is gone.
+
+Each order it cancels carries `cancellationReason: "cancel_all_after"` under `metadata` on the order reads, and `cancellation_reason: "cancel_all_after"` on the `user-order` `CANCELLATION` frame of the [user WebSocket](/api-reference/websockets).
+
+An order created after `lapsesAt` is never cancelled by the sweep, however late the sweep runs. An order created within a few milliseconds of `lapsesAt` can fall on either side, because the deadline and an order's creation time are read from different clocks. A create Hit had not recorded by `lapsesAt` is not swept and rests, even if you sent it before `lapsesAt`; stop it with [Void Order](#void-order).
 
 ## Get Order Book Events
 
@@ -521,7 +603,7 @@ None of these values means your order is invalid or your balance is insufficient
 | `cancelSource` | string | No | Cancellation source. Present only once the order is cancelled. |
 | `metadata` | object | No | Additional order metadata. |
 
-`OrderWithMarket` contains every `Order` field except `inflightAmount`, `bookedAt`, `source` and `cancelSource`, plus required `marketInfo: OrderMarketInfo`. `GET /orders`, `GET /orders/paginated` and `GET /orders/{id}` return this enriched shape. Order values returned by create-order, cancel-order and cancel-market endpoints use the plain `Order` shape. Batch and cancel-all responses use the wrapper types documented above.
+`OrderWithMarket` contains every `Order` field except `inflightAmount`, `bookedAt`, `source` and `cancelSource`, plus required `marketInfo: OrderMarketInfo`. `GET /orders`, `GET /orders/paginated` and `GET /orders/{id}` return this enriched shape. Order values returned by the create-order and cancel-order endpoints use the plain `Order` shape. Batch, cancel-market and cancel-all responses use the wrapper types documented above.
 
 `OrderMarketInfo`:
 
