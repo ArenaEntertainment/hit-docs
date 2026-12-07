@@ -136,7 +136,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `GET /events/{id_or_slug}?includeVolume=true` | Event plus volume fields |
 | `GET /events/{id_or_slug}?includeResolution=true` | Event plus each market's resolution timeline |
 | `GET /events/{id_or_slug}/volume` | Total USD event volume |
-| `GET /events/{id}/positions?users=USER_ID_1,USER_ID_2` | Public-safe positions in one event for up to 50 users; on a series-layout event, only positions in markets that have not resolved yet |
+| `GET /events/{id}/positions?users=USER_ID_1,USER_ID_2` | Public-safe positions in one event for up to 50 users; where Get Event defaults to a recent market window, only positions in markets that have not resolved yet |
 | `GET /markets?ids=id1,id2,id3` | Markets by UUID |
 | `GET /markets/{id_or_slug}` | Single market |
 | `GET /markets/{id_or_slug}/holders` | Top holders for both outcome tokens |
