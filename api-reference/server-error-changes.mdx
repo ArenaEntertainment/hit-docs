@@ -34,7 +34,7 @@ The endpoints in the table below now answer a failed read of a market with the `
 
 | Endpoint | Before | Since 25 November 2026 |
 | --- | --- | --- |
-| `POST /api/v1/orders`, `POST /api/v1/trading/auth/api-key` and other endpoints, when Hit's own platform configuration is missing | `404` with "Entity not found." | `500` with `message: "Internal server error"` |
+| `POST /api/v1/orders` and other endpoints, when Hit's own platform configuration is missing | `404` with "Entity not found." | `500` with `message: "Internal server error"` |
 
 ## What your client should do
 
