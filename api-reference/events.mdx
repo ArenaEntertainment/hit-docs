@@ -100,6 +100,8 @@ GET /api/v1/events/{id}/positions
 
 Returns public-safe positions in one event for up to 50 users. Users without positions in the event are omitted. The backend reads at most 10,000 matching position rows across the request and does not include a truncation marker.
 
+On a series-layout event, the kind for which Get Event's default `marketScope=AUTO` returns a recent window of markets, only positions in markets that have not resolved yet are returned. That includes a market that has stopped trading and is waiting for its result. A position leaves the response once its market resolves, and a user whose positions in the event are all settled is omitted, as one with none is. Settled positions stay readable through [Get Profile Positions](/api-reference/profiles#get-profile-positions) with `status=closed`, where the profile allows it. On every other event, positions in all of its markets are returned.
+
 Path parameters:
 
 | Parameter | Type | Required | Description |
