@@ -71,7 +71,7 @@ async function request(method: string, path: string, body?: JsonObject) {
   const timestamp = Date.now().toString();
   const bodyText = body ? JSON.stringify(body) : "";
 
-  const response = await fetch(`https://hit.com${fullPath}`, {
+  const response = await fetch(`https://markets.hit.com${fullPath}`, {
     method,
     headers: {
       "Content-Type": "application/json",
@@ -135,7 +135,7 @@ def request(method: str, path: str, payload: dict | None = None):
 
     response = requests.request(
         method,
-        f"https://hit.com{full_path}",
+        f"https://markets.hit.com{full_path}",
         headers={
             "Content-Type": "application/json",
             "hit-api-key": os.environ["HIT_API_KEY"],
@@ -219,7 +219,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let signature = sign(&env::var("HIT_API_SECRET")?, &timestamp, "POST", path, &body);
 
     let order: Value = client
-        .post(format!("https://hit.com{}", path))
+        .post(format!("https://markets.hit.com{}", path))
         .header("Content-Type", "application/json")
         .header("hit-api-key", env::var("HIT_API_KEY")?)
         .header("hit-signature", signature)
@@ -306,7 +306,7 @@ const maker = account.address;
 const signatureType = 0;
 
 // 2. The market and its exchange, chosen by the market's negRisk.
-const marketResponse = await fetch(`https://hit.com/api/v1/markets/${process.env.HIT_MARKET_ID!}`);
+const marketResponse = await fetch(`https://markets.hit.com/api/v1/markets/${process.env.HIT_MARKET_ID!}`);
 if (!marketResponse.ok) {
   throw new Error(`${marketResponse.status}: ${await marketResponse.text()}`);
 }
@@ -393,7 +393,7 @@ maker = account.address
 signature_type = 0
 
 # 2. The market and its exchange, chosen by the market's negRisk.
-market_response = requests.get(f"https://hit.com/api/v1/markets/{os.environ['HIT_MARKET_ID']}", timeout=10)
+market_response = requests.get(f"https://markets.hit.com/api/v1/markets/{os.environ['HIT_MARKET_ID']}", timeout=10)
 market_response.raise_for_status()
 market = market_response.json()
 verifying_contract = NEG_RISK_EXCHANGE_ADDRESS if market["negRisk"] else EXCHANGE_ADDRESS
@@ -516,7 +516,7 @@ A repeat of an order that already exists, sent within 24 hours of placing it, an
 ## List Orders
 
 ```bash
-curl 'https://hit.com/api/v1/orders' \
+curl 'https://markets.hit.com/api/v1/orders' \
   -H 'hit-api-key: API_KEY' \
   -H 'hit-signature: SIGNATURE' \
   -H 'hit-timestamp: TIMESTAMP' \

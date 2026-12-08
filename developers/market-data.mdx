@@ -10,7 +10,7 @@ Most market data is public and can be read without authentication.
 Use `GET /events` to find active events and markets.
 
 ```bash
-curl 'https://hit.com/api/v1/events?eventStatus=ACTIVE&includeVolume=true&sortBy=liquidity&order=DESC&minLiquidity=100&limit=20'
+curl 'https://markets.hit.com/api/v1/events?eventStatus=ACTIVE&includeVolume=true&sortBy=liquidity&order=DESC&minLiquidity=100&limit=20'
 ```
 
 Common filters:
@@ -57,7 +57,7 @@ type EventResponse = {
 };
 
 const response = await fetch(
-  "https://hit.com/api/v1/events?eventStatus=ACTIVE&includeVolume=true&limit=5",
+  "https://markets.hit.com/api/v1/events?eventStatus=ACTIVE&includeVolume=true&limit=5",
 );
 
 if (!response.ok) {
@@ -78,7 +78,7 @@ console.log(firstMarket?.id, firstMarket?.tokenId1, firstMarket?.tokenId2);
 import requests
 
 response = requests.get(
-    "https://hit.com/api/v1/events",
+    "https://markets.hit.com/api/v1/events",
     params={
         "eventStatus": "ACTIVE",
         "includeVolume": "true",
@@ -105,7 +105,7 @@ use serde_json::Value;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::new();
     let events: Value = client
-        .get("https://hit.com/api/v1/events")
+        .get("https://markets.hit.com/api/v1/events")
         .query(&[
             ("eventStatus", "ACTIVE"),
             ("includeVolume", "true"),
@@ -149,7 +149,7 @@ Use `includeRewards=true` on the event list when you need reward amount, `ACCRUI
 Read the current order book for an outcome token:
 
 ```bash
-curl 'https://hit.com/api/v1/order-book/book?token_id=TOKEN_ID'
+curl 'https://markets.hit.com/api/v1/order-book/book?token_id=TOKEN_ID'
 ```
 
 Response:
@@ -168,7 +168,7 @@ Response:
 ## Last Trade Price
 
 ```bash
-curl 'https://hit.com/api/v1/order-book/last-trade-price?token_id=TOKEN_ID'
+curl 'https://markets.hit.com/api/v1/order-book/last-trade-price?token_id=TOKEN_ID'
 ```
 
 Response:
@@ -183,7 +183,7 @@ Response:
 ## Price History
 
 ```bash
-curl 'https://hit.com/api/v1/price-history?token=TOKEN_ID&interval=1D&fidelity=5&limit=288'
+curl 'https://markets.hit.com/api/v1/price-history?token=TOKEN_ID&interval=1D&fidelity=5&limit=288'
 ```
 
 | Query | Description |
@@ -201,7 +201,7 @@ The maximum fidelity is `5` minutes for `1H`, `15` for `6H`, `60` for `1D`, `240
 ## Resolution Data
 
 ```bash
-curl 'https://hit.com/api/v1/events/EVENT_ID?includeResolution=true'
+curl 'https://markets.hit.com/api/v1/events/EVENT_ID?includeResolution=true'
 ```
 
 Each returned market whose status is known includes a `resolution` object with its current status, final or proposed outcome labels, dispute state and timestamp. A market can be returned without `resolution`: that means its status is not known right now (it has not been computed yet after a deploy, or the server cannot vouch for it), not that nothing has been proposed, so check for the field before reading it. Public event responses omit DRAFT markets.
