@@ -11,7 +11,7 @@ Use the **Developers** section for task-based guides. Use the **API Reference** 
 
 | Surface | URL |
 | --- | --- |
-| REST API | `https://hit.com/api/v1` |
+| REST API | `https://markets.hit.com/api/v1` |
 | WebSocket | `wss://markets.hit.com` |
 
 If you are integrating against staging or local services, keep the same paths and replace only the host.
@@ -31,7 +31,7 @@ If you are integrating against staging or local services, keep the same paths an
 Market discovery is public. Start with active events, then pick a market token ID from the returned `markets` array.
 
 ```bash
-curl 'https://hit.com/api/v1/events?eventStatus=ACTIVE&includeVolume=true&limit=5'
+curl 'https://markets.hit.com/api/v1/events?eventStatus=ACTIVE&includeVolume=true&limit=5'
 ```
 
 Useful market fields:
@@ -49,7 +49,7 @@ Useful market fields:
 Use the token ID for the outcome you want to trade.
 
 ```bash
-curl 'https://hit.com/api/v1/order-book/book?token_id=TOKEN_ID'
+curl 'https://markets.hit.com/api/v1/order-book/book?token_id=TOKEN_ID'
 ```
 
 The response contains price levels for the selected token:
@@ -99,7 +99,7 @@ timestamp + "\n" + method + "\n" + pathWithQuery + "\n" + body
 ```typescript
 import { createHmac, randomBytes } from "node:crypto";
 
-const apiUrl = "https://hit.com";
+const apiUrl = "https://markets.hit.com";
 const apiPrefix = "/api/v1";
 
 type JsonObject = Record<string, unknown>;
