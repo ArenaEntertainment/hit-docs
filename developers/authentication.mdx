@@ -98,7 +98,7 @@ function signRequest(
 }
 
 async function hitRequest(method: string, path: string, body?: JsonBody) {
-  const apiHost = "https://hit.com";
+  const apiHost = "https://markets.hit.com";
   // Any query string belongs in `path`, because it is part of the signed message.
   const fullPath = `/api/v1${path}`;
   const timestamp = Date.now().toString();
@@ -156,7 +156,7 @@ def sign_request(
 
 
 def hit_request(method: str, path: str, payload: dict | None = None):
-    api_host = "https://hit.com"
+    api_host = "https://markets.hit.com"
     # Any query string belongs in path, because it is part of the signed message.
     full_path = f"/api/v1{path}"
     timestamp = str(int(time.time() * 1000))
@@ -246,7 +246,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let response: Value = client
-        .get(format!("https://hit.com{}", full_path))
+        .get(format!("https://markets.hit.com{}", full_path))
         .header("Content-Type", "application/json")
         .header("hit-api-key", env::var("HIT_API_KEY")?)
         .header("hit-signature", signature)
