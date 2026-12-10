@@ -146,7 +146,7 @@ Request body type: `CreateOrder`.
 | `tokenId` | string | Yes | Outcome token ID as a numeric string. Max 78 characters. |
 | `makerAmount` | string | Yes | Positive integer string in base units. Max 78 characters. |
 | `takerAmount` | string | Yes | Positive integer string in base units. Max 78 characters. |
-| `expiration` | integer | Yes | Unix timestamp in seconds, or `0`. |
+| `expiration` | integer | Yes | Unix timestamp in seconds, or `0`. A value of 1,000,000,000,000 or more is refused with a `400`, or in a batch with the entry's `code` set to `bad-request`. |
 | `feeRateBps` | integer | No | Fee rate in basis points. Range `0` to `10000`. |
 | `side` | integer | Yes | `0` buy, `1` sell. |
 | `signature` | string | No | Client-side EIP-712 order signature. |
