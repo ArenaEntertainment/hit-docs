@@ -265,9 +265,9 @@ Path parameters:
 
 Response type: `Order`.
 
-Returns `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"` and `errorCode: "engine-busy"` when the venue declined to admit the cancellation. Nothing was cancelled and the identical request can be re-sent. See [Admission Errors](#admission-errors).
+Returns `503` with `error: "ORDER_ADMISSION_UNAVAILABLE"` when the venue did not cancel the order. Its `errorCode` says why: `engine-busy` when the venue was not taking commands or would not record the cancel, and `order-context-unavailable` when it could not read the order or the market it belongs to, or could not confirm that market ready. Nothing was cancelled, so re-send the identical request after the `Retry-After` wait. See [Admission Errors](#admission-errors).
 
-Returns `408` when the cancel was sent and no answer came back, either not in time or because the connection it went out on was lost. The cancel may still take effect, so read the order with [Get Order](#get-order) before re-sending. A re-sent cancel for an order that is already gone answers `400` with an `errorCode`, below.
+Returns `408` when the cancel was sent and its outcome is unknown: no answer came back in time, the connection it went out on was lost, or Hit could not confirm whether it recorded the cancel. The cancel may still take effect, so read the order with [Get Order](#get-order) before re-sending. A re-sent cancel for an order that is already gone answers `400` with an `errorCode`, below.
 
 Returns `503` with no `error` field and a `Retry-After: 1` header when the order service could not take the command. The cancel was not sent, so nothing was cancelled; re-send after the wait. If there is any chance the cancel was sent, the answer is the `408`, never this `503`.
 
@@ -552,9 +552,9 @@ Order placement is paused, and no new order is accepted until it is resumed. Not
 | `engine-busy` | The venue declined to admit the command at all. |
 | `idempotency-unverifiable` | The venue could not check whether the idempotency key derived from your order had already been used. |
 | `share-source-unavailable` | On a SELL, the venue could not read your share balance right now, so it could not judge whether you hold what the order sells. |
-| `order-context-unavailable` | The venue could not read something your order needs: which market your order's token belongs to, on a neg-risk market which of the event's markets share your collateral, or your current nonce. |
+| `order-context-unavailable` | The venue could not read something your order needs: which market your order's token belongs to, on a neg-risk market which of the event's markets share your collateral, or your current nonce. On a single cancel, it could not read the order or its market, or could not confirm that market ready. |
 
-The first four mean your collateral could not be read. `engine-busy` is a stronger statement than the others: the command was not decided, not recorded and not partially applied, because the venue was at one of its own internal bounds. `idempotency-unverifiable` means the duplicate check could not be answered, so the venue refused rather than risk a second live order for one key. For `share-source-unavailable`, the read failed or did not finish in time, reading is paused because the chain is not answering, or too many such reads were already running. For `order-context-unavailable`, the read failed.
+The first four mean your collateral could not be read. `engine-busy` is a stronger statement than the others: the command was not recorded and took no effect, so re-sending it cannot duplicate it. Usually the venue was at one of its own internal bounds and turned the command away before deciding it. If the venue had stopped recording commands, it may have decided the command first, but a decision it never recorded takes no effect. `idempotency-unverifiable` means the duplicate check could not be answered, so the venue refused rather than risk a second live order for one key. For `share-source-unavailable`, the read failed or did not finish in time, reading is paused because the chain is not answering, or too many such reads were already running. For `order-context-unavailable`, the read failed.
 
 For `engine-busy`, `idempotency-unverifiable`, `share-source-unavailable` and `order-context-unavailable`, re-send the identical body after the `Retry-After` wait and do not change `salt`. The idempotency key is derived from the order's contents, so a new salt is a different order and defeats the deduplication.
 
