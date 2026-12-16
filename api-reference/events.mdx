@@ -28,6 +28,7 @@ Query parameters:
 | `endDateFrom` | string (date-time) | No | Include events ending on or after this timestamp. |
 | `endDateTo` | string (date-time) | No | Include events ending on or before this timestamp. |
 | `includeVolume` | boolean | No | Include market `tradeVolumeUsd` and `tradeVolumeUsd24h`. |
+| `includeLiquidity` | boolean | No | Include each event's `liquidity`. Default `false`. A `minLiquidity` or `maxLiquidity` filter includes it too. |
 | `includeResolution` | boolean | No | Include the `resolution` timeline on each market. Default `false`. |
 | `includeRewards` | boolean | No | Include each market's current-period reward opportunity as `reward`. Default `false`. |
 | `protected` | boolean | No | Include protected events. |
@@ -177,7 +178,7 @@ When Hit cannot read the markets of the positions because of a fault on its side
 | `nextMarketCursor` | string or null | No | Get Event with `marketScope=ALL` only: the cursor for the next page of markets, or `null` on the last page. |
 | `isInitialized` | boolean | Yes | Whether the event has been initialized on chain. |
 | `totalVolumeUSD` | string | No | Total trade volume across event markets. Present when volume is calculated. |
-| `liquidity` | string | No | Total pending-order liquidity. Present when liquidity is calculated. |
+| `liquidity` | string | No | Total pending-order liquidity. Present on list responses when the request sends `includeLiquidity=true`, `minLiquidity` or `maxLiquidity`. |
 
 ## Market
 
