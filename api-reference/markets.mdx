@@ -139,7 +139,7 @@ Query parameters:
 | `type` | enum string | No | `BUY` or `SELL`. |
 | `name` | string | No | Case-insensitive partial name filter. |
 | `page` | integer | No | Page number. Default `1`. |
-| `limit` | integer | No | Results per page. Default `5`. |
+| `limit` | integer | No | Results per page. Default `5`. A value below `1` counts as `1`, and one above `100` as `100`. |
 | `total` | boolean | No | Include a bounded total count. Default `false`, for a page number and with `cursor`; the count is the same on every page. |
 | `sortBy` | enum string | No | `usersactivityview.timestamp` or `timestamp`; both give the order described below. Default `usersactivityview.timestamp`; any other value returns `400`. |
 | `order` | enum string | No | `ASC` or `DESC`. Default `DESC`. |
