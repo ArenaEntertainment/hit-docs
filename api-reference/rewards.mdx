@@ -89,7 +89,7 @@ Query parameters:
 | Query | Type | Required | Description |
 | --- | --- | --- | --- |
 | `page` | integer | No | Page number. Default `1`. |
-| `limit` | integer | No | Results per page. Default `20`. |
+| `limit` | integer | No | Results per page. Default `20`, maximum `100`; a larger value returns `400`. |
 | `total` | boolean | No | Include a bounded total count. Default `false`. |
 
 Response type: `Pagination<UserPayoutHistoryItem>`.
