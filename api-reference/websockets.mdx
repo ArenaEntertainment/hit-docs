@@ -39,8 +39,8 @@ User-specific balances, positions, orders and trades.
 | `ping` | `PingPayload` | Health check. |
 | `orderbook-market-connect` | `OrderbookTokenIds` | Subscribe to outcome token IDs. |
 | `orderbook-market-disconnect` | `OrderbookTokenIds` | Unsubscribe from outcome token IDs. |
-| `event-connect` | UUID string or omitted | Subscribe to an event UUID, or all event updates when omitted. |
-| `event-disconnect` | UUID string or omitted | Unsubscribe from an event UUID, or the all-events subscription when omitted. |
+| `event-connect` | UUID string | Subscribe to one event. A refused subscribe, including one with no event ID, is answered on `event-error`. |
+| `event-disconnect` | UUID string | Unsubscribe from one event. A message without a valid event ID is ignored and gets no reply. |
 | `crypto-price-connect` | string[] | Subscribe to allowlisted lowercase crypto symbols, such as `btcusdt`. |
 | `crypto-price-disconnect` | string[] | Unsubscribe from crypto symbols. |
 
@@ -78,12 +78,12 @@ socket.emit("orderbook-market-connect", [
 
 On subscribe, the backend joins one order book room per token ID and requests an initial snapshot for each token. Successful snapshots are emitted on `orderbook` as an `OrderBook[]`. Live level changes are emitted later on `orderbook-price-change`.
 
-If an initial snapshot cannot be loaded because of a transient backend failure, the server emits `orderbook-error` with the affected `tokenIds`. Unknown token IDs may produce no snapshot and no error.
+If an initial snapshot cannot be loaded because of a transient backend failure, the server emits `orderbook-error` with the affected `tokenIds`. Token IDs the venue does not know are named on a separate `orderbook-error` with `reason: "unknown_token"` and `retryable: false`. That includes any ID not written as a canonical decimal integer (digits only, no leading zero), even a different spelling of a token the venue knows.
 
 Two per-socket limits apply to this message, and **both answer with an `orderbook-error` rather than dropping your message silently**:
 
-- **At most 20 `orderbook-market-connect` messages per 10 seconds.** A message over that rate is dropped before it is parsed and answered with `reason: "rate_limited"`, carrying `maxMessages` and `windowMs` and an empty `tokenIds`. Resend it once the window has passed.
-- **At most 500 distinct token subscriptions held at once** (configurable, and the same number as the per-message cap). A message that would take you past it is **rejected in full** and answered with `reason: "subscription_limit_reached"`, carrying `maxTokenIds` and a sample of your token IDs. Token IDs you already hold do not count against it. Send `orderbook-market-disconnect` for books you no longer need, then resend.
+- **At most 100 `orderbook-market-connect` messages per 10 seconds.** A message over that rate is dropped before it is parsed and answered with `reason: "rate_limited"`, carrying `maxMessages` and `windowMs`, a sample of the token IDs that message carried as `tokenIds`, and `receivedCount`. The sample tells you which of several in-flight subscribes was refused. Resend it once the window has passed.
+- **At most 500 distinct token subscriptions held at once** (configurable, and the same number as the per-message cap). A message that would take you past it is **rejected in full** and answered with `reason: "subscription_limit_reached"`, carrying `maxTokenIds`, a sample of your token IDs, and `distinctCount`, the number of distinct IDs in the whole message. Token IDs you already hold do not count against it, and any of them in the refused message stay subscribed. Send `orderbook-market-disconnect` for books you no longer need, then resend.
 
 ### Unsubscribe from Token Order Books
 
@@ -129,6 +129,7 @@ The backend does not emit a dedicated unsubscribe confirmation event.
 | `orderbook-price-change` | `OrderBookPriceChange` | Price level delta. |
 | `orderbook-error` | `OrderBookError` | Snapshot failure, or a refused subscribe. Branch on `retryable`. |
 | `event-onchain-update` | `EventOnchainUpdatePublic` or `EventOnchainUpdateRaw` | On-chain event or market update. |
+| `event-error` | `EventError` | A refused `event-connect`, sent to your socket only. Branch on `retryable`. |
 | `tick-size-change` | `TickSizeChange` | Market tick size update. |
 | `order-speed-bump-pending` | `OrderSpeedBumpPending` | Order delayed before matching. |
 | `crypto-price` | `CryptoPrice` | Live crypto price tick. |
@@ -192,17 +193,17 @@ The backend does not emit a dedicated unsubscribe confirmation event.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `tokenIds` | string[] | Yes | The token IDs the frame concerns. Empty when nothing was parsed, and a bounded sample of your request on the two cap refusals. |
-| `reason` | enum string | Yes | One of `snapshot_unavailable`, `too_many_tokens`, `invalid_payload`, `rate_limited` or `subscription_limit_reached`. |
+| `tokenIds` | string[] | Yes | The token IDs the frame concerns. The exact set that failed on `snapshot_unavailable` and `unknown_token`. A bounded sample of your message on `too_many_tokens`, `subscription_limit_reached` and `rate_limited`; compare its length with `distinctCount` or `receivedCount` to tell a sample from the whole list. Empty on `invalid_payload`, and on a `too_many_tokens` refused by the structural ceiling. An empty list means the server cannot name the IDs, not that you were rate limited. |
+| `reason` | enum string | Yes | One of `snapshot_unavailable`, `unknown_token`, `too_many_tokens`, `invalid_payload`, `rate_limited` or `subscription_limit_reached`. |
 | `retryable` | boolean | Yes | Whether resending the same message can succeed. |
 | `maxTokenIds` | integer | No | The token limit that applied. Present on `too_many_tokens` and `subscription_limit_reached`. |
-| `distinctCount` | integer | No | Distinct token IDs you sent, after duplicates collapse. Present on `too_many_tokens` when you exceeded the configurable cap. |
-| `receivedCount` | integer | No | Raw element count, before duplicates collapse. Present on `too_many_tokens` when you exceeded the fixed structural ceiling of 10000. Never present alongside `distinctCount`. |
+| `distinctCount` | integer | No | Distinct token IDs in your message, after duplicates collapse. Present on `too_many_tokens` when you exceeded the configurable cap, and on `subscription_limit_reached`, where it counts the whole message, IDs you already hold included. |
+| `receivedCount` | integer | No | Top-level element count of your payload as the server received it, before duplicates collapse. Present on `rate_limited`, and on `too_many_tokens` when you exceeded the fixed structural ceiling of 10000. `0` when the payload was not an array or was an empty one. Never present alongside `distinctCount`. |
 | `expected` | string | No | What a valid payload looks like. Present on `invalid_payload`. |
 | `maxMessages` | integer | No | Messages allowed per window. Present on `rate_limited`. |
 | `windowMs` | integer | No | Length of that window in milliseconds. Present on `rate_limited`. |
 
-**Branch on `retryable` before `reason`.** `retryable: false` means resending the same message fails identically — change it rather than retry it. `snapshot_unavailable`, `rate_limited` and `subscription_limit_reached` are retryable; `too_many_tokens` and `invalid_payload` are not. Treat an unrecognised `reason` as transient only when `retryable` is `true`.
+**Branch on `retryable` before `reason`.** `retryable: false` means resending the same message fails identically — change it rather than retry it. `snapshot_unavailable`, `rate_limited` and `subscription_limit_reached` are retryable; `unknown_token`, `too_many_tokens` and `invalid_payload` are not. Treat an unrecognised `reason` as transient only when `retryable` is `true`.
 
 `EventOnchainUpdatePublic`:
 
@@ -225,6 +226,20 @@ The backend does not emit a dedicated unsubscribe confirmation event.
 | `from` | boolean | Yes | Previous on-chain boolean state. |
 | `to` | boolean | Yes | New on-chain boolean state. |
 | `blockTimestamp` | integer | No | Block timestamp. |
+
+`EventError`:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `eventIds` | string[] | Yes | The event ID the refused message carried, or empty when it carried nothing usable as one. Always empty on `invalid_payload`, and empty on `rate_limited` when the payload was not a valid event ID. |
+| `reason` | enum string | Yes | `rate_limited`: your socket sent more than 100 `event-connect` messages in 10 seconds. Checked first, before the payload is validated. `invalid_payload`: the payload was not a non-empty string of at most 64 characters, including a message with no payload. `subscription_limit_reached`: your socket already holds 50 distinct events and the message named a new one. Re-sending an event you already hold is accepted. |
+| `retryable` | boolean | Yes | `true` on `rate_limited` and `subscription_limit_reached`, `false` on `invalid_payload`. |
+| `maxMessages` | integer | No | Messages allowed per window. Present on `rate_limited`. |
+| `windowMs` | integer | No | Length of that window in milliseconds. Present on `rate_limited`. |
+| `expected` | string | No | What a valid payload looks like. Present on `invalid_payload`. |
+| `maxEventIds` | integer | No | The most distinct events one socket may hold. Present on `subscription_limit_reached`. |
+
+A refused `event-connect` joins nothing. As with `OrderBookError`, branch on `retryable` before `reason`. On `rate_limited`, resend once the window has passed. On `subscription_limit_reached`, send `event-disconnect` for an event you no longer need, then resend. Treat an unrecognised `reason` as transient only when `retryable` is `true`.
 
 `TickSizeChange`:
 
@@ -267,7 +282,7 @@ The backend does not emit a dedicated unsubscribe confirmation event.
 | `reason` | Fields | When |
 | --- | --- | --- |
 | `subscribe_failed` | `symbol`, `reason` | One symbol's subscription failed. No `retryable` on this shape. |
-| `rate_limited` | `reason`, `retryable: true`, `maxMessages`, `windowMs` | Your socket sent more than 20 `crypto-price-connect` messages in 10 seconds. **No `symbol`**, because nothing was parsed. Resend once the window has passed. |
+| `rate_limited` | `reason`, `retryable: true`, `maxMessages`, `windowMs` | Your socket sent more than 100 `crypto-price-connect` messages in 10 seconds. **No `symbol`**, because nothing was parsed. Resend once the window has passed. |
 
 A `crypto-price-connect` whose payload is invalid — not an array, empty, more than 20 symbols, or a symbol longer than 32 characters — is ignored with no frame at all, as is a symbol that is not on the allowlist. Only the rate breach is answered.
 
