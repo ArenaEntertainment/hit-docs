@@ -9,7 +9,7 @@ Some failures on Hit's side used to be answered as if your request was wrong. Si
 
 ### Reading a market
 
-The endpoints in the table below now answer a failed read of a market with the `500` or `503` shown, instead of a `400`. These are all the documented endpoints that did so. Two documented endpoints that read markets are not in the table because they do not answer with an error: `POST /api/v1/orders/batch` answers `201` and reports the failure on the entry (see Orders below), and `GET /api/v1/profiles/by-name/{name}/summary` already answers `200` with `positionsValue` of `"0.00"` when it cannot read the markets of the positions, and did not change.
+The endpoints in the table below now answer a failed read of a market with the `500` or `503` shown, instead of a `400`. These are all the documented endpoints that did so. Two documented endpoints that read markets are not in the table because they do not answer with an error: `POST /api/v1/orders/batch` answers `201` and reports the failure on the entry (see Orders below), and `GET /api/v1/profiles/by-name/{name}/summary` answers `200` with `positionsValue` set to its fallback when it cannot read the markets of the positions. That fallback was `"0.00"` on 25 November 2026 and is now `null`, as described under [Get Profile Summary](/api-reference/profiles#get-profile-summary).
 
 | Endpoint | Before | Since 25 November 2026 |
 | --- | --- | --- |
