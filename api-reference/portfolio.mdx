@@ -25,7 +25,7 @@ Query parameters:
 | `title` | string | No | Case-insensitive title filter. |
 | `page` | integer | No | Page number, `1` or more. Default `1`. |
 | `limit` | integer | No | Results per page, `1` or more. Default `10`. |
-| `sortBy` | enum string | No | `latest`, `current`, `initial` or `return`. Default `latest`. Positions with no `latest`, `current` or `return` sort last in both orders when you sort by that field. |
+| `sortBy` | enum string | No | `latest`, `current`, `initial` or `return`. Default `latest`. Positions whose `latest`, `current` or `return` is `null` sort last in both orders when you sort by that field. |
 | `order` | enum string | No | `ASC` or `DESC`. Default `DESC`. |
 
 A `page` or `limit` below `1` is a `400` whose `message` names the parameter: `page must be >= 1` or `limit must be >= 1`. When both are below `1`, it names `page`.
@@ -64,7 +64,7 @@ Response type: `UserPositionValue`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `user` | address string | Yes | Wallet address used for the calculation. |
-| `value` | number or null | Yes | Total value in USD of the positions that have a price. `null` when positions are held and none has a price; `0` when none are held or every position with a price is worth nothing. |
+| `value` | number or null | Yes | Total value in USD of the positions that have a price. `null` when positions are held (in the `markets` given, when you pass it) and none has a price; `0` when none are held there, or every position with a price is worth nothing. |
 
 When Hit cannot read the markets of the positions being valued because of a fault on its side, this endpoint answers `500` with `message: "Internal server error"`, or `503` with a `Retry-After: 1` header when the server's database connections are all in use. Re-send a `503` after the wait the header gives; a `500` is a server fault, not a problem with your request. See [Server Error Changes](/api-reference/server-error-changes).
 
