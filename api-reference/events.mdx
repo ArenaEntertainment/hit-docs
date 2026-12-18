@@ -120,7 +120,7 @@ Response type: `EventUserPositions[]`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `userId` | UUID string | Yes | Markets user UUID. |
-| `positions` | `EventUserPosition[]` | Yes | Positions sorted by current value descending. |
+| `positions` | `EventUserPosition[]` | Yes | Positions sorted by current value descending, with positions that have no price last. |
 
 `EventUserPosition`:
 
@@ -129,7 +129,7 @@ Response type: `EventUserPositions[]`.
 | `market_uuid` | UUID string | Yes | Market UUID. |
 | `tokenId` | string | Yes | Held outcome token ID. |
 | `amount` | string | Yes | Outcome tokens held in display units. |
-| `current` | string | Yes | Current mark-to-market value. |
+| `current` | string or null | Yes | Current mark-to-market value. `null` when the position has no price: its market is disabled and either unresolved or marked resolved with no outcome recorded. |
 | `outcome` | string | No | Outcome label. |
 | `outcomeIndex` | integer | No | Outcome index, `0` or `1`. |
 | `title` | string | No | Market title. |
