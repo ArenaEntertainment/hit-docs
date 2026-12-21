@@ -382,8 +382,8 @@ Public events:
 | `pong` | Server to client | `{}` |
 | `orderbook-market-connect` | Client to server | Array of token IDs |
 | `orderbook-market-disconnect` | Client to server | Array of token IDs |
-| `orderbook` | Server to client | Order book snapshot |
-| `orderbook-price-change` | Server to client | Price level changes |
+| `orderbook` | Server to client | Order book snapshot, carrying `seq` and `epoch` ([sequencing](/api-reference/websockets#order-book-sequencing)) |
+| `orderbook-price-change` | Server to client | Price level changes, carrying `seq` and `epoch` ([sequencing](/api-reference/websockets#order-book-sequencing)) |
 | `orderbook-error` | Server to client | Snapshot failure, or a refused subscribe. Branch on `retryable` |
 | `crypto-price-connect` | Client to server | Array of allowlisted crypto symbols |
 | `crypto-price-disconnect` | Client to server | Array of crypto symbols |
