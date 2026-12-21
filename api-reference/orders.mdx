@@ -158,6 +158,8 @@ Do not send `priceUint`. The server sets it, and the request validator rejects a
 
 Response type: `Order`.
 
+An `FAK` or `FOK` order is normally answered with `status: "PENDING"`. That does not mean it is resting: it never enters the book. Its match is normally decided moments later, and the order is then filled or finished. Until then, a cancel of it is refused with `errorCode: "state-conflict"`; see [Cancel Order](#cancel-order). Your `/user` feed tells you how it ended: `user-trade` events when it trades, and a `user-order` `REJECTION` when it fills nothing. An order whose match has not been decided 30 seconds after its `createdAt` can no longer trade, and from then on you can cancel it like any other.
+
 This endpoint returns `503` when the order could not be signed, submitted or admitted, or while order placement is paused. Every `503` here means this request created nothing, so re-sending the identical body cannot duplicate the order. That speaks for this request only: on a re-send, an order your earlier attempt created may exist, and re-sending the same body is how you read it back. See [Admission Errors](#admission-errors). An insufficient balance is a `400`, not a `503`, and retrying it will not help.
 
 | Status | Body | Meaning |
@@ -243,6 +245,7 @@ For an order Hit signs for you, the body has no `signature`, and the void is key
 | Status | Body | Meaning |
 | --- | --- | --- |
 | `400` | `errorCode: "speed-bump-hold"` | The order is live and held by the market's speed bump, the answer [Cancel Order](#cancel-order) gives for it. It was not cancelled and will be matched once the delay has passed. Send the void again after the delay. |
+| `400` | `errorCode: "state-conflict"` | The order is an `FAK` or `FOK` still waiting for its match, the answer [Cancel Order](#cancel-order) gives for it. It was not cancelled and may still trade. Send the void again, and it is answered with the order as it ended. |
 | `400` | `message` | Nothing to void. The `signature` does not verify; the `tokenId` names no market (`Market not found`); a post-only order is not `GTC`; or no order exists and the market is no longer active (`Market is not active`), so no create of this body can be placed there. An account with no wallet gets `Wallet not ready. Cannot create orders until the wallet approvals are verified.`: it cannot have placed the order. `This order already exists under a different idempotency key and cannot be voided; cancel it by its id: <id>` means Hit holds an order signed exactly as this body under another key: cancel that order by its ID with [Cancel Order](#cancel-order). |
 | `408` | `error: "Request Timeout"` | The void was sent and its outcome is unknown. Send the same body again. Until a void of this body has answered `200`, a create of it may still be placed. |
 | `503` | No `error` field, `message: "Service temporarily unavailable"` | Nothing was done. Carries `Retry-After: 1`; send the same body again after the wait. |
@@ -277,7 +280,7 @@ Returns `400` when the order cannot be cancelled. Branch on `errorCode`, not on 
 
 | Status | Body | Meaning |
 | --- | --- | --- |
-| `400` | `errorCode: "state-conflict"` | The order is not live: it was already cancelled, executed or rejected, or another cancel finished it first. Nothing of yours is left to cancel. |
+| `400` | `errorCode: "state-conflict"` | The order is not live: it was already cancelled, executed or rejected, or another cancel finished it first. Nothing of yours is left to cancel. The one exception is an `FAK` or `FOK` order still waiting for its match, refused with `message: "FAK and FOK orders cannot be cancelled while they are waiting to be matched"`. It never rests, but it may still trade after this answer, for at most 30 seconds from its `createdAt`. To tell the two apart, read the order with [Get Order](#get-order) rather than the message: if it still reads `PENDING`, its match has not been decided, so read it again. |
 | `400` | `errorCode: "not-found"` | Hit holds no live order with that id. Nothing of yours is left to cancel. |
 | `400` | `errorCode: "speed-bump-hold"` | The order is live and held by the market's speed bump. It was not cancelled, and will be matched once the delay has passed. Once its match is decided, whatever of it rests can be cancelled as usual. |
 | `400` | `message` only | The cancel was refused for another reason, such as an order that is not yours. |
@@ -338,7 +341,7 @@ Request body:
 | --- | --- | --- | --- |
 | `market` | UUID string | Yes | Market UUID. |
 
-Response type: `BatchCancelOrdersResponse`, the same body as [Cancel Batch Orders](#cancel-batch-orders), with status `200` when every order you held in the market is off the book, cancelled by this request or already gone when it arrived, and `207` when at least one is still resting, such as an order held by the speed bump (`code: "speed-bump-hold"`). `results` is empty when you held none. Read each entry's `code` rather than `success`: `state-conflict` and `not-found` are unsuccessful entries for orders that were already gone.
+Response type: `BatchCancelOrdersResponse`, the same body as [Cancel Batch Orders](#cancel-batch-orders), with status `200` when every order you held in the market is off the book, cancelled by this request or already gone when it arrived, and `207` when at least one is still resting, such as an order held by the speed bump (`code: "speed-bump-hold"`). `results` is empty when you held none. Read each entry's `code` rather than `success`: `state-conflict` and `not-found` are unsuccessful entries for orders that were already gone. The one exception is an `FAK` or `FOK` order still waiting for its match, which carries `state-conflict`: nothing of it rests, but it may still trade after this request answers. See [Cancel Order](#cancel-order).
 
 It cancels only orders Hit has recorded. A create still in flight, answered `408` or `code: "unknown"`, is not covered, and can be recorded after this request; stop it with [Void Order](#void-order).
 
@@ -403,7 +406,7 @@ For each entry where `success` is `false`, act on `code`:
 
 | `code` | Order still resting | Meaning |
 | --- | --- | --- |
-| `state-conflict` | No | The order was no longer open when the cancel ran. It was filled or cancelled first, or it left the book between Hit reading your orders and the venue reading its own. Look the order up if you need its final status. |
+| `state-conflict` | No | The order was no longer open when the cancel ran. It was filled or cancelled first, or it left the book between Hit reading your orders and the venue reading its own. Look the order up if you need its final status. An `FAK` or `FOK` order still waiting for its match also carries this code: it never rests, but it may still trade after the sweep answers. See [Cancel Order](#cancel-order). |
 | `not-found` | No | Hit holds no live order with that id. |
 | `not-attempted` | Yes | Nothing was validated or written for this order. Re-sending is safe. |
 | `engine-busy` | Yes | The venue declined to admit the cancel for this order's market. Re-send. |
