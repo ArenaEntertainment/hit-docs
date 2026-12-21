@@ -139,6 +139,24 @@ The backend does not emit a dedicated unsubscribe confirmation event.
 | `event-trade` | `GlobalTrade` | Confirmed trade for an event joined with `event-connect`. |
 | `live-volume` | `LiveVolume` | Coalesced absolute market and event volume updates. Broadcast automatically. |
 
+### Order book sequencing
+
+Every `orderbook` and `orderbook-price-change` frame carries two integers, `seq` and `epoch`. With them you can tell a duplicate from a gap, and tell when your local book must be rebuilt rather than patched.
+
+- `seq` is a per-token sequence, strictly increasing within one `epoch`. Each token has its own, and it counts the frames published for that token, not the changes to its book. A snapshot the server pushes takes the next number, as a delta does.
+- The snapshot answering your `orderbook-market-connect` repeats the token's last published `seq`, because its levels are the book at that point. It carries `0` when nothing has been published for the token in the current `epoch`.
+- `epoch` identifies the publishing stream. A handover to a new publisher starts a greater `epoch`, whose first frame for each token is a full snapshot, and `seq` restarts with it. Compare `seq` values only within one `epoch`.
+- Frames for one token are published in order, but the WebSocket service runs more than one replica, so two adjacent frames can reach you swapped, and a snapshot can arrive after a delta that already superseded it.
+
+Keep, per token, the `epoch` and `seq` of the last frame you applied, and a small buffer for frames that arrive early:
+
+1. **Snapshot.** Apply it when its `epoch` is newer than yours, or the same with `seq` at least your applied `seq`. Replace the book and take its `epoch` and `seq`. Drop the buffered deltas it has passed, from an older `epoch` or from its own at or below its `seq`, then apply buffered deltas while the next `seq` is present. Discard an older snapshot: it describes a book you have moved past.
+2. **Stale delta.** Discard a delta from an older `epoch`, or with `seq` at or below your applied `seq`. It is a late frame or a duplicate.
+3. **Next delta.** Apply a delta at exactly your applied `seq` + 1, then apply buffered deltas while the next `seq` is present.
+4. **Early delta.** Buffer a delta further ahead, from a newer `epoch`, or that arrives before any snapshot for its token. If the frame it waits for does not arrive within a short window, send `orderbook-market-connect` for that token again. The snapshot it serves re-baselines your book, and the buffered deltas apply behind it.
+
+Wait out the window before you re-subscribe. A swap between replicas reaches every subscriber of the token at once, and each re-subscribe counts against the `orderbook-market-connect` limit of 100 messages per 10 seconds.
+
 `PongPayload`:
 
 | Field | Type | Required | Description |
@@ -162,6 +180,8 @@ The backend does not emit a dedicated unsubscribe confirmation event.
 | `bids` | `OrderBookLevel[]` | Yes | Bid price levels. |
 | `asks` | `OrderBookLevel[]` | Yes | Ask price levels. |
 | `tick_size` | string | Yes | Minimum price increment. |
+| `seq` | integer | Yes | The snapshot's position in the token's sequence. A snapshot answering `orderbook-market-connect` repeats the last published `seq`, or carries `0` when nothing has been published for the token in this `epoch`. See [Order book sequencing](#order-book-sequencing). |
+| `epoch` | integer | Yes | The publishing stream the snapshot belongs to. A new `epoch` restarts `seq`, and its first frame for each token is a snapshot. |
 
 `OrderBookLevel`:
 
@@ -180,6 +200,8 @@ The backend does not emit a dedicated unsubscribe confirmation event.
 | `timestamp` | string | Yes | Delta timestamp. |
 | `hash` | string | Yes | Book state hash after the delta. |
 | `tick_size` | string | Yes | Minimum price increment. |
+| `seq` | integer | Yes | Per-token sequence, strictly increasing within one `epoch`. Apply the delta only at your last applied `seq` + 1. See [Order book sequencing](#order-book-sequencing). |
+| `epoch` | integer | Yes | The publishing stream the delta belongs to. A delta from an older `epoch` than your book's is stale. |
 
 `OrderBookPriceLevel`:
 
