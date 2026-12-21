@@ -129,7 +129,7 @@ Response type: `EventUserPositions[]`.
 | `market_uuid` | UUID string | Yes | Market UUID. |
 | `tokenId` | string | Yes | Held outcome token ID. |
 | `amount` | string | Yes | Outcome tokens held in display units. |
-| `current` | string or null | Yes | Current mark-to-market value. `null` when the position has no price: its market is disabled and either unresolved or marked resolved with no outcome recorded. |
+| `current` | string or null | Yes | Current mark-to-market value. `null` when the position has no price: its market is disabled and either unresolved or marked resolved with no outcome recorded, or its price could not be read just now. |
 | `outcome` | string | No | Outcome label. |
 | `outcomeIndex` | integer | No | Outcome index, `0` or `1`. |
 | `title` | string | No | Market title. |

@@ -32,7 +32,7 @@ Response type: `PublicProfileSummary`.
 
 A position in a disabled market has no price until the market reopens or resolves with an outcome. Such a position is left out of `positionsValue`. `positionsValue` is `null` when the profile holds positions and none of them has a price, and `"0.00"` when it holds none or every position with a price is worth nothing.
 
-If Hit cannot read the source of one of these figures because of a fault on its side, the summary still answers `200`. `positionsValue` is then `null`, for example when the markets of the positions could not be read. Every other figure is zero, and is zeroed together with the others read from the same source: a failed profit-and-loss read zeroes both `allTimePnl` and `biggestWin`, and a failed rewards read zeroes both `rewardsUsd` and `rewardsCount`. Figures from other sources are unaffected.
+If Hit cannot read the source of one of these figures because of a fault on its side, the summary still answers `200`. `positionsValue` is then `null`, for example when the markets of the positions, or the price of one of them, could not be read. Every other figure is zero, and is zeroed together with the others read from the same source: a failed profit-and-loss read zeroes both `allTimePnl` and `biggestWin`, and a failed rewards read zeroes both `rewardsUsd` and `rewardsCount`. Figures from other sources are unaffected.
 
 ## Get P/L History
 
@@ -92,7 +92,7 @@ Both position types include `id`, `market`, optional `eventName`, `isMultiMarket
 
 `isSeriesLayout` is `true` for a child of a daily-series event. Use it to distinguish series children from children of a multi-outcome event. `eventImage` contains the parent event artwork when available.
 
-`ActiveProfilePosition` additionally includes numeric `shares`, numeric-cent `now`, USD-string `value`, and numeric `changePct`. A position in a disabled market has no price until the market reopens or resolves with an outcome. For such a position `now`, `value` and `changePct` are `null`.
+`ActiveProfilePosition` additionally includes numeric `shares`, numeric-cent `now`, USD-string `value`, and numeric `changePct`. A position in a disabled market has no price until the market reopens or resolves with an outcome. For such a position `now`, `value` and `changePct` are `null`. They are also `null` when the position's price could not be read just now; the position is still listed.
 
 `ClosedProfilePosition` additionally includes numeric-cent `exit`, USD-string signed `pnl`, and numeric `pnlPct`. A position in a disabled market marked resolved with no outcome recorded has no price, and its `exit`, `pnl` and `pnlPct` are `null`.
 

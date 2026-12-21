@@ -68,6 +68,8 @@ Response type: `UserPositionValue`.
 
 When Hit cannot read the markets of the positions being valued because of a fault on its side, this endpoint answers `500` with `message: "Internal server error"`, or `503` with a `Retry-After: 1` header when the server's database connections are all in use. Re-send a `503` after the wait the header gives; a `500` is a server fault, not a problem with your request. See [Server Error Changes](/api-reference/server-error-changes).
 
+It also answers `503` with a `Retry-After: 1` header when the price of a position it values cannot be read, rather than a total that leaves that position out. Re-send it after the wait.
+
 ## Get User Activity
 
 ```text
@@ -481,7 +483,7 @@ Refusals specific to this route:
 | `tokenId` | string | Yes | Held outcome token ID. |
 | `acquisitionPrice` | string | Yes | Average acquisition price. `"0"` when no purchase is recorded for the position, for example shares received from another wallet. Where the position holds more than was bought, the average of the bought shares only. |
 | `amount` | string | Yes | Token amount held. |
-| `latest` | string or null | Yes | Latest token price. `null` when the position has no price: its market is disabled and either unresolved or marked resolved with no outcome recorded. |
+| `latest` | string or null | Yes | Latest token price. `null` when the position has no price: its market is disabled and either unresolved or marked resolved with no outcome recorded, or its price could not be read just now. |
 | `current` | string or null | Yes | Current position value. `null` when the position has no price. |
 | `initial` | string | Yes | Initial position value: `acquisitionPrice` × `amount`. `"0"` when no purchase is recorded for the position, which means unknown, not measured. Shares held beyond those bought are valued at the bought average. |
 | `return` | string or null | Yes | Position return, as a percentage. `null` when the position's booked cost is zero, negative or missing, as for a position with no recorded purchase, or when the position has no price. |
@@ -508,6 +510,8 @@ Refusals specific to this route:
 | `isSettled` | boolean | No | Whether the oracle has settled the market before final platform resolution. |
 
 `proposedResolvedTo` and `proposedAt` describe the current proposal and can remain present after final resolution. Use `status !== "RESOLVED"` when deciding whether to show a pending-resolution state.
+
+When Hit cannot read a position's price because of a fault on its side, the position is still listed, with `latest`, `current` and `return` set to `null`. Read the positions again shortly to price it.
 
 ## Activity
 
