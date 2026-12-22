@@ -19,7 +19,7 @@ Returns one row per maker fill, newest first. A trade whose taker crossed severa
 
 A trade with no maker fill comes back as one row with `fillId` `null`. Its `price` and `size` are the taker's fill, or `null` if there is none, and `maker`, `makerTokenId`, `makerSide`, `makerPrice` and `makerOrderHash` are `null`.
 
-To tie a row to one of your orders, match `takerOrderHash` or `makerOrderHash` against the [`hash`](/api-reference/orders#order) your order carries. `takerOrderHash` is the same on every row of a trade, and `makerOrderHash` is that row's maker's. Each is `null` when the row has no such fill, or the fill has no order behind it. The order endpoints do not keep finished orders indefinitely, but trades and these hashes stay, so a trade can still be matched to its order after the order is no longer returned.
+To tie a row to one of your orders, match `takerOrderHash` or `makerOrderHash` against the [`hash`](/api-reference/orders#order) your order carries. `takerOrderHash` is the same on every row of a trade, and `makerOrderHash` is that row's maker's. Each is `null` when the row has no such fill. The order endpoints do not keep finished orders indefinitely, but trades and these hashes stay, so a trade can still be matched to its order after the order is no longer returned.
 
 <Note>
   Some older trades with one maker read differently from before. Until mid-May 2026, a mint or a merge against one maker was stored, and reported, at that maker's price, in the maker's token: buying NO against one maker buying YES at 0.40 read as NO at `0.40`. It now reads as NO at `0.60`, in `tokenId` like every other row, with the `0.40` in `makerPrice`. Read again any such row you have kept.
@@ -70,8 +70,8 @@ Response type: `TradesListResponse`.
 | `makerTokenId` | string or null | Yes | The outcome token the maker traded. Equals `tokenId` when the maker took the other side of the taker's token; it is the market's other token when both bought (a mint) or both sold (a merge). |
 | `makerSide` | integer or null | Yes | The maker's side: `0` buy, `1` sell. |
 | `makerPrice` | string or null | Yes | The maker's own price, in `makerTokenId`. |
-| `takerOrderHash` | string or null | Yes | EIP-712 hash of the taker's order, lowercase `0x`-prefixed, 66 characters. The same on every row of the trade. `null` when the trade has no taker fill or that fill has no order. |
-| `makerOrderHash` | string or null | Yes | EIP-712 hash of this row's maker's order, lowercase `0x`-prefixed, 66 characters. `null` when `fillId` is `null` or that fill has no order. |
+| `takerOrderHash` | string or null | Yes | EIP-712 hash of the taker's order, lowercase `0x`-prefixed, 66 characters. The same on every row of the trade. `null` when the trade has no taker fill. |
+| `makerOrderHash` | string or null | Yes | EIP-712 hash of this row's maker's order, lowercase `0x`-prefixed, 66 characters. `null` when `fillId` is `null`. |
 | `matchedAt` | integer | Yes | Match time as a Unix timestamp. |
 | `confirmedAt` | integer or null | Yes | Confirmation time as a Unix timestamp. |
 
