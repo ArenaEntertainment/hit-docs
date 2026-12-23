@@ -30,7 +30,7 @@ Response type: `PublicProfileSummary`.
 | `rewardsCount` | integer | Yes | Number of rewards earned. |
 | `allTimePnl` | string | Yes | Signed all-time profit or loss in USD. |
 
-A position in a disabled market has no price until the market reopens or resolves with an outcome. Such a position is left out of `positionsValue`. `positionsValue` is `null` when the profile holds positions and none of them has a price, and `"0.00"` when it holds none or every position with a price is worth nothing.
+A position in a disabled market, or in one not registered for trading yet (status `DRAFT`), has no price until the market reopens, resolves with an outcome or is registered. Such a position is left out of `positionsValue`. `positionsValue` is `null` when the profile holds positions and none of them has a price, and `"0.00"` when it holds none or every position with a price is worth nothing.
 
 If Hit cannot read the source of one of these figures because of a fault on its side, the summary still answers `200`. `positionsValue` is then `null`, for example when the markets of the positions, or the price of one of them, could not be read. Every other figure is zero, and is zeroed together with the others read from the same source: a failed profit-and-loss read zeroes both `allTimePnl` and `biggestWin`, and a failed rewards read zeroes both `rewardsUsd` and `rewardsCount`. Figures from other sources are unaffected.
 

@@ -483,7 +483,7 @@ Refusals specific to this route:
 | `tokenId` | string | Yes | Held outcome token ID. |
 | `acquisitionPrice` | string | Yes | Average acquisition price. `"0"` when no purchase is recorded for the position, for example shares received from another wallet. Where the position holds more than was bought, the average of the bought shares only. |
 | `amount` | string | Yes | Token amount held. |
-| `latest` | string or null | Yes | Latest token price. `null` when the position has no price: its `availability` is `disabled` and its market is either unresolved or marked resolved with no outcome recorded, or its price could not be read just now. |
+| `latest` | string or null | Yes | Latest token price. `null` when the position has no price: its `availability` is `disabled` and its market is either unresolved or marked resolved with no outcome recorded, or it is not registered for trading yet (status `DRAFT`), or its price could not be read just now. |
 | `current` | string or null | Yes | Current position value. `null` when the position has no price. |
 | `initial` | string | Yes | Initial position value: `acquisitionPrice` × `amount`. `"0"` when no purchase is recorded for the position, which means unknown, not measured. Shares held beyond those bought are valued at the bought average. |
 | `return` | string or null | Yes | Position return, as a percentage. `null` when the position's booked cost is zero, negative or missing, as for a position with no recorded purchase, or when the position has no price. |
