@@ -129,7 +129,7 @@ Response type: `EventUserPositions[]`.
 | `market_uuid` | UUID string | Yes | Market UUID. |
 | `tokenId` | string | Yes | Held outcome token ID. |
 | `amount` | string | Yes | Outcome tokens held in display units. |
-| `current` | string or null | Yes | Current mark-to-market value. `null` when the position has no price: its market is disabled and either unresolved or marked resolved with no outcome recorded, or its price could not be read just now. |
+| `current` | string or null | Yes | Current mark-to-market value. `null` when the position has no price: its `availability` is `disabled` and its market is either unresolved or marked resolved with no outcome recorded, or its price could not be read just now. |
 | `outcome` | string | No | Outcome label. |
 | `outcomeIndex` | integer | No | Outcome index, `0` or `1`. |
 | `title` | string | No | Market title. |
@@ -137,6 +137,8 @@ Response type: `EventUserPositions[]`.
 | `slug` | string | No | Market slug. |
 | `icon` | string | No | Market icon URL. |
 | `status` | enum string | No | Current market status. |
+| `availability` | enum string | No | Whether the market is shown and takes orders. `live`: shown, takes orders. `hidden`: not shown in public listings or search, takes orders. `disabled`: not shown, refuses new orders; the position can still be converted, merged as part of a YES set and redeemed. |
+| `tradingStateGeneration` | integer | No | The market's trading-state generation, read with `availability`. It moves on by one on every change into or out of `disabled` and never moves back, so the reading with the higher generation is the newer one, here or on the `market-availability` feed event. |
 | `conditionId` | string | No | Conditional Tokens condition ID. |
 | `resolvedTo` | string or number | No | Resolution outcome. |
 

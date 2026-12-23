@@ -483,7 +483,7 @@ Refusals specific to this route:
 | `tokenId` | string | Yes | Held outcome token ID. |
 | `acquisitionPrice` | string | Yes | Average acquisition price. `"0"` when no purchase is recorded for the position, for example shares received from another wallet. Where the position holds more than was bought, the average of the bought shares only. |
 | `amount` | string | Yes | Token amount held. |
-| `latest` | string or null | Yes | Latest token price. `null` when the position has no price: its market is disabled and either unresolved or marked resolved with no outcome recorded, or its price could not be read just now. |
+| `latest` | string or null | Yes | Latest token price. `null` when the position has no price: its `availability` is `disabled` and its market is either unresolved or marked resolved with no outcome recorded, or its price could not be read just now. |
 | `current` | string or null | Yes | Current position value. `null` when the position has no price. |
 | `initial` | string | Yes | Initial position value: `acquisitionPrice` × `amount`. `"0"` when no purchase is recorded for the position, which means unknown, not measured. Shares held beyond those bought are valued at the bought average. |
 | `return` | string or null | Yes | Position return, as a percentage. `null` when the position's booked cost is zero, negative or missing, as for a position with no recorded purchase, or when the position has no price. |
@@ -497,6 +497,8 @@ Refusals specific to this route:
 | `isMultiMarket` | boolean | No | Whether the position belongs to a multi-market event. |
 | `isSeriesLayout` | boolean | No | Whether the parent event uses the daily-series layout. |
 | `status` | enum string | No | `DRAFT`, `ACTIVE` or `RESOLVED`. |
+| `availability` | enum string | No | Whether the market is shown and takes orders. `live`: shown, takes orders. `hidden`: not shown in public listings or search, takes orders. `disabled`: not shown, refuses new orders; the position can still be converted, merged as part of a YES set and redeemed. |
+| `tradingStateGeneration` | integer | No | The market's trading-state generation, read with `availability`. It moves on by one on every change into or out of `disabled` and never moves back, so the reading with the higher generation is the newer one, here or on the `market-availability` feed event. |
 | `conditionId` | string | No | Conditional Tokens condition ID. |
 | `resolvedTo` | string or number | No | Resolution outcome. |
 | `outcome` | string | No | Outcome label. |
