@@ -295,7 +295,7 @@ A refused `event-connect` joins nothing. As with `OrderBookError`, branch on `re
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `symbol` | string | Yes | Lowercase market symbol. |
-| `points` | `{ price: string, timestamp: integer }[]` or `null` | Yes | Oldest-first price history. `null` when the history could not be read, so whether there is any is unknown, and `stale` is then `true`. An empty array means no points were found, which does not always mean the pair has none: when a `PYTH` history Hit holds no copy of cannot be fetched, the recent prices Hit holds are sent, and those can be none. |
+| `points` | `{ price: string, timestamp: integer }[]` or `null` | Yes | Oldest-first price history. `null` when the history could not be read, so whether there is any is unknown, and `stale` is then `true`. An empty array means the history was read and has none. A `PYTH` history that could be read only in part carries the recent prices Hit holds, with `stale: true`. |
 | `stale` | boolean | Yes | Whether the source history may no longer be live. |
 | `source` | enum string | No | `BINANCE` or `PYTH`. |
 
