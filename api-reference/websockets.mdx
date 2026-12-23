@@ -295,7 +295,7 @@ A refused `event-connect` joins nothing. As with `OrderBookError`, branch on `re
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `symbol` | string | Yes | Lowercase market symbol. |
-| `points` | `{ price: string, timestamp: integer }[]` | Yes | Oldest-first price history. |
+| `points` | `{ price: string, timestamp: integer }[]` or `null` | Yes | Oldest-first price history. `null` when the history could not be read, so whether there is any is unknown; an empty array when it was read and has none. `stale` is `true` with `null`. |
 | `stale` | boolean | Yes | Whether the source history may no longer be live. |
 | `source` | enum string | No | `BINANCE` or `PYTH`. |
 
