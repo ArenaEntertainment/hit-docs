@@ -31,8 +31,8 @@ Query parameters:
 | --- | --- | --- | --- |
 | `id` | UUID string | No | Trade UUID. |
 | `market` | UUID string | No | Market UUID. |
-| `taker` | address string | No | Taker wallet address. Returns every row of the taker's trades. Cannot be sent with `maker`. |
-| `maker` | address string | No | Maker wallet address. Returns only that maker's rows. Cannot be sent with `taker`. |
+| `taker` | address string | No | Taker wallet address. Returns every row of the taker's trades. Cannot be sent with `maker`. An empty value counts as absent. |
+| `maker` | address string | No | Maker wallet address. Returns only that maker's rows. Cannot be sent with `taker`. An empty value counts as absent. |
 | `user` | address string | No | Returns all rows for trades where this wallet is the taker, plus rows where it is the maker. Overrides `maker` or `taker` sent with it. |
 | `limit` | integer | No | Maximum rows. Default `100`, maximum `500`. A trade's rows can span several pages. |
 | `cursor` | string | No | The previous page's `nextCursor`. An empty value counts as absent; a malformed one is refused with `400`, as is combining it with `before` or `beforeId`. |
