@@ -23,14 +23,16 @@ Response type: `PublicProfileSummary`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `positionsValue` | string | Yes | Current total position value in USD, including resolved positions with an unredeemed balance. |
+| `positionsValue` | string or null | Yes | Current total value in USD of the positions that have a price, including resolved positions with an unredeemed balance. See below for `null` and `"0.00"`. |
 | `biggestWin` | string | Yes | Largest realized win in USD. |
 | `predictions` | integer | Yes | Number of distinct confirmed BUY orders. SELL orders are excluded, and multiple fills from one order count once. |
 | `rewardsUsd` | string | Yes | Rewards earned in USDC. |
 | `rewardsCount` | integer | Yes | Number of rewards earned. |
 | `allTimePnl` | string | Yes | Signed all-time profit or loss in USD. |
 
-If Hit cannot read the source of one of these figures because of a fault on its side, the summary still answers `200` and that figure is zero, for example `positionsValue` of `"0.00"` when the markets of the positions could not be read. A figure is zeroed together with the others read from the same source: a failed profit-and-loss read zeroes both `allTimePnl` and `biggestWin`, and a failed rewards read zeroes both `rewardsUsd` and `rewardsCount`. Figures from other sources are unaffected.
+A position in a disabled market, or in one not registered for trading yet (status `DRAFT`), has no price until the market reopens, resolves with an outcome or is registered. Such a position is left out of `positionsValue`. `positionsValue` is `null` when the profile holds positions and none of them has a price, and `"0.00"` when it holds none or every position with a price is worth nothing.
+
+If Hit cannot read the source of one of these figures because of a fault on its side, the summary still answers `200`. `positionsValue` is then `null`, for example when the markets of the positions, or the price of one of them, could not be read. Every other figure is zero, and is zeroed together with the others read from the same source: a failed profit-and-loss read zeroes both `allTimePnl` and `biggestWin`, and a failed rewards read zeroes both `rewardsUsd` and `rewardsCount`. Figures from other sources are unaffected.
 
 ## Get P/L History
 
@@ -84,15 +86,15 @@ Query parameters:
 
 Response type: `ActiveProfilePosition[]` when `status=active`, otherwise `ClosedProfilePosition[]`.
 
-The endpoint is not paginated and returns at most 1,000 positions for the requested status. Positions are ordered by latest price descending.
+The endpoint is not paginated and returns at most 1,000 positions for the requested status. Positions are ordered by latest price descending, with positions that have no price last.
 
 Both position types include `id`, `market`, optional `eventName`, `isMultiMarket`, `isSeriesLayout`, optional `image`, `eventImage` and `slug`, `side` (`HIT` or `MISS`), numeric-cent entry price `avg`, and USD-string `bet`.
 
 `isSeriesLayout` is `true` for a child of a daily-series event. Use it to distinguish series children from children of a multi-outcome event. `eventImage` contains the parent event artwork when available.
 
-`ActiveProfilePosition` additionally includes numeric `shares`, numeric-cent `now`, USD-string `value`, and numeric `changePct`.
+`ActiveProfilePosition` additionally includes numeric `shares`, numeric-cent `now`, USD-string `value`, and numeric `changePct`. A position in a disabled market has no price until the market reopens or resolves with an outcome. For such a position `now`, `value` and `changePct` are `null`. They are also `null` when the position's price could not be read just now; the position is still listed.
 
-`ClosedProfilePosition` additionally includes numeric-cent `exit`, USD-string signed `pnl`, and numeric `pnlPct`.
+`ClosedProfilePosition` additionally includes numeric-cent `exit`, USD-string signed `pnl`, and numeric `pnlPct`. A position in a disabled market marked resolved with no outcome recorded has no price, and its `exit`, `pnl` and `pnlPct` are `null`.
 
 When Hit cannot read the markets of the profile's positions because of a fault on its side, this endpoint answers `500` with `message: "Internal server error"`, or `503` with a `Retry-After: 1` header when the server's database connections are all in use. Re-send a `503` after the wait the header gives; a `500` is a server fault, not a problem with your request. See [Server Error Changes](/api-reference/server-error-changes).
 
