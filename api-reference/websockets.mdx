@@ -41,7 +41,7 @@ User-specific balances, positions, orders and trades.
 | `orderbook-market-disconnect` | `OrderbookTokenIds` | Unsubscribe from outcome token IDs. |
 | `event-connect` | UUID string | Subscribe to one event. A refused subscribe, including one with no event ID, is answered on `event-error`. |
 | `event-disconnect` | UUID string | Unsubscribe from one event. A message without a valid event ID is ignored and gets no reply. |
-| `crypto-price-connect` | string[], optionally followed by `{ source }` | Subscribe to allowlisted lowercase crypto symbols, such as `btcusdt`. `source` is `BINANCE`, the default; `PYTH` or `CHAINLINK` is refused with `source_unavailable`. |
+| `crypto-price-connect` | string[], optionally followed by `{ source }` | Subscribe to allowlisted lowercase crypto symbols, such as `btcusdt`. `source` is `BINANCE`, the default; `PYTH` or `CHAINLINK` is refused with `source_unavailable`. Any other value, including one not in upper case, is ignored and the subscription uses `BINANCE`. |
 | `crypto-price-disconnect` | string[] | Unsubscribe from crypto symbols. |
 
 `PingPayload`:
@@ -289,7 +289,7 @@ A refused `event-connect` joins nothing. As with `OrderBookError`, branch on `re
 | `price` | string | Yes | Latest price. |
 | `timestamp` | integer | Yes | Source timestamp in milliseconds. |
 
-Every tick on this socket is a Binance price.
+Every tick on this socket is a Binance price. You can still subscribe to an allowlisted symbol that has no Binance price: its `crypto-price-history` is empty with `stale: true`, no `crypto-price` tick follows, and no `crypto-price-error` is sent.
 
 `CryptoPriceHistory`:
 
