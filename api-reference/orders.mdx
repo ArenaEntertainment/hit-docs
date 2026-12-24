@@ -594,7 +594,7 @@ None of these values means your order is invalid or your balance is insufficient
 | `postOnly` | boolean | No | Whether the order was submitted as maker-only. |
 | `owner` | UUID string | Yes | Hit user ID that owns the order. |
 | `outcome` | string | Yes | Outcome label. |
-| `status` | enum string | Yes | `PENDING`, `EXECUTING`, `EXECUTED`, `CANCELLED` or `REJECTED`. |
+| `status` | enum string | Yes | `PENDING`, `EXECUTING`, `EXECUTED`, `CANCELLED` or `REJECTED`, or `DELAYED` while the market's speed bump is holding the order. See [Taker Delay](/developers/orders#taker-delay). |
 | `createdAt` | string (date-time) | Yes | Creation timestamp. |
 | `updatedAt` | string (date-time) | Yes | Last update timestamp. |
 | `bookedAt` | string (date-time) | No | Time the order was booked. Present only once the order rests on the book. |

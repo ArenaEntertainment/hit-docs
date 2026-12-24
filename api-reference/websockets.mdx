@@ -131,7 +131,7 @@ The backend does not emit a dedicated unsubscribe confirmation event.
 | `event-onchain-update` | `EventOnchainUpdatePublic` or `EventOnchainUpdateRaw` | On-chain event or market update. |
 | `event-error` | `EventError` | A refused `event-connect`, sent to your socket only. Branch on `retryable`. |
 | `tick-size-change` | `TickSizeChange` | Market tick size update. |
-| `order-speed-bump-pending` | `OrderSpeedBumpPending` | Order delayed before matching. |
+| `order-speed-bump-pending` | — | Retired. No longer emitted. `POST /orders` and `POST /orders/batch` answer a held order with `status: "DELAYED"`. See [Taker Delay](/developers/orders#taker-delay). |
 | `crypto-price` | `CryptoPrice` | Live crypto price tick. |
 | `crypto-price-history` | `CryptoPriceHistory` | Initial crypto price history after subscribing. |
 | `crypto-price-error` | `CryptoPriceError` | Subscription failure, or a refused subscribe. Not always per-symbol. |
@@ -272,14 +272,6 @@ A refused `event-connect` joins nothing. As with `OrderBookError`, branch on `re
 | `old_tick_size` | string | Yes | Previous tick size. |
 | `new_tick_size` | string | Yes | New tick size. |
 | `timestamp` | integer | Yes | Event timestamp. |
-
-`OrderSpeedBumpPending`:
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `market` | UUID string | Yes | Market UUID used as the subscription key. |
-| `orderId` | UUID string | No | Delayed order UUID when supplied by the producer. |
-| additional fields | object | No | The backend forwards any additional producer fields unchanged. |
 
 `CryptoPrice`:
 
