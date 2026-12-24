@@ -457,7 +457,7 @@ Read the delay for any market from its `speedBumpDelayMs` field in [market data]
 
 Read `speedBumpDelayMs` rather than hard-coding these values. The table shows where delays apply today, and more market types may get one in future.
 
-You cannot cancel an order while it is delayed. On the `/user` WebSocket namespace, an `order-speed-bump-pending` event tells you an order was delayed before matching. See [WebSockets](/developers/websockets#events).
+You cannot cancel an order while it is delayed. `POST /orders` and `POST /orders/batch` answer a delayed order with `status: "DELAYED"`, and `GET /orders/{id}` returns the same status while it is held. No WebSocket event tells you an order is delayed.
 
 ## Retrying a Failed Order
 
