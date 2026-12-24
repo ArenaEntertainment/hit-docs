@@ -41,7 +41,7 @@ User-specific balances, positions, orders and trades.
 | `orderbook-market-disconnect` | `OrderbookTokenIds` | Unsubscribe from outcome token IDs. |
 | `event-connect` | UUID string | Subscribe to one event. A refused subscribe, including one with no event ID, is answered on `event-error`. |
 | `event-disconnect` | UUID string | Unsubscribe from one event. A message without a valid event ID is ignored and gets no reply. |
-| `crypto-price-connect` | string[] | Subscribe to allowlisted lowercase crypto symbols, such as `btcusdt`. |
+| `crypto-price-connect` | string[], optionally followed by `{ source }` | Subscribe to allowlisted lowercase crypto symbols, such as `btcusdt`. `source` is `BINANCE`, the default; `PYTH` or `CHAINLINK` is refused with `source_unavailable`. Any other value, including one not in upper case, is ignored and the subscription uses `BINANCE`. |
 | `crypto-price-disconnect` | string[] | Unsubscribe from crypto symbols. |
 
 `PingPayload`:
@@ -280,7 +280,8 @@ A refused `event-connect` joins nothing. As with `OrderBookError`, branch on `re
 | `symbol` | string | Yes | Lowercase market symbol. |
 | `price` | string | Yes | Latest price. |
 | `timestamp` | integer | Yes | Source timestamp in milliseconds. |
-| `source` | enum string | No | `BINANCE` or `PYTH`. |
+
+Every tick on this socket is a Binance price. You can still subscribe to an allowlisted symbol that has no Binance price: its `crypto-price-history` is empty with `stale: true`, no `crypto-price` tick follows, and no `crypto-price-error` is sent.
 
 `CryptoPriceHistory`:
 
@@ -289,16 +290,17 @@ A refused `event-connect` joins nothing. As with `OrderBookError`, branch on `re
 | `symbol` | string | Yes | Lowercase market symbol. |
 | `points` | `{ price: string, timestamp: integer }[]` | Yes | Oldest-first price history. |
 | `stale` | boolean | Yes | Whether the source history may no longer be live. |
-| `source` | enum string | No | `BINANCE` or `PYTH`. |
+| `source` | enum string | No | `BINANCE` when present. A history may omit it. |
 
-`CryptoPriceError` has two shapes, and they do not carry the same fields:
+`CryptoPriceError` has these shapes, and they do not carry the same fields:
 
 | `reason` | Fields | When |
 | --- | --- | --- |
 | `subscribe_failed` | `symbol`, `reason` | One symbol's subscription failed. No `retryable` on this shape. |
+| `source_unavailable` | `symbol`, `reason` | The `crypto-price-connect` named the `PYTH` or `CHAINLINK` source, whose prices this socket does not serve. No history follows and the symbol is not subscribed. |
 | `rate_limited` | `reason`, `retryable: true`, `maxMessages`, `windowMs` | Your socket sent more than 100 `crypto-price-connect` messages in 10 seconds. **No `symbol`**, because nothing was parsed. Resend once the window has passed. |
 
-A `crypto-price-connect` whose payload is invalid — not an array, empty, more than 20 symbols, or a symbol longer than 32 characters — is ignored with no frame at all, as is a symbol that is not on the allowlist. Only the rate breach is answered.
+A `crypto-price-connect` whose payload is invalid — not an array, empty, more than 20 symbols, or a symbol longer than 32 characters — is ignored with no frame at all, as is a symbol that is not on the allowlist. Only a rate breach and a refused source are answered.
 
 `GlobalTrade` uses the [`TradeActivity`](/api-reference/trades#get-public-trade-activity) shape, including `anonymous` and `marketDisplayName`.
 
